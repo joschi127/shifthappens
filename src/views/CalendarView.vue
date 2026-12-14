@@ -137,13 +137,13 @@ import {
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, 
   IonButton, IonIcon, IonList, IonItem, IonLabel, IonNote, IonModal,
   IonItemSliding, IonItemOptions, IonItemOption, alertController,
-  IonBackButton
+  IonBackButton, onIonViewWillEnter
 } from '@ionic/vue';
 import { 
   chevronBackOutline, chevronForwardOutline, 
   addOutline, trashOutline, locateOutline, cameraOutline
 } from 'ionicons/icons';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { db, Shift, ShiftType } from '../db';
 import { markLocalModified } from '../services/googleDriveService';
 import { liveQuery } from 'dexie';
@@ -151,10 +151,32 @@ import { toISODateString } from '../utils/timeUtils';
 import { isAbsence, shiftFromType } from '../utils/shiftFactory';
 import { reachesNextDay } from '../utils/shiftParts';
 
+const route = useRoute();
+const router = useRouter();
 const today = new Date();
 const currentMonth = ref(today.getMonth());
 const currentYear = ref(today.getFullYear());
 const selectedDate = ref<string>(toISODateString(today));
+
+// Nach dem Dienstplan-Import (query ?month=YYYY-MM) direkt zum importierten Monat springen
+const applyMonthFromQuery = () => {
+  const raw = typeof route.query.month === 'string' ? route.query.month : '';
+  const match = raw.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return;
+  currentYear.value = year;
+  currentMonth.value = month - 1;
+  const now = new Date();
+  selectedDate.value = (now.getFullYear() === year && now.getMonth() === month - 1)
+    ? toISODateString(now)
+    : `${match[1]}-${match[2]}-01`;
+  router.replace({ path: '/calendar' });
+};
+
+watch(() => route.query.month, applyMonthFromQuery, { immediate: true });
+onIonViewWillEnter(applyMonthFromQuery);
 
 const weekDays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const monthNames = [
@@ -306,7 +328,6 @@ const isShiftCrossingMidnight = (shift: Shift) => {
 };
 
 // Dienstplan-Import öffnen (Monat & Jahr werden dort mit dem Folgemonat vorbelegt)
-const router = useRouter();
 const openImport = () => {
   router.push('/import');
 };

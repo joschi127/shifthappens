@@ -647,7 +647,7 @@ const save = async () => {
     const count = current.planned.filter(p => p.include).length;
     await toast(`${count} Einträge übernommen.`, 'success');
     image.value = null;
-    router.replace('/calendar');
+    router.replace({ path: '/calendar', query: { month: monthKey.value } });
   } catch (error) {
     console.error(error);
     await toast('Speichern fehlgeschlagen.', 'danger');
