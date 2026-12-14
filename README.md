@@ -28,7 +28,6 @@ Eine mobile Progressive Web App (PWA) zur Verwaltung von persönlichen Dienst- u
 2. Entwicklungs-Server starten: `npm run dev`
 3. Produktions-Build erstellen: `npm run build`
 4. Tests ausführen: `npm test` (bzw. `npm run test:watch` während der Entwicklung)
-5. Regressionstest der Dienstplan-Erkennung (dauert einige Minuten): `npm run test:recognition`
 
 ## Deployment (GitHub Pages)
 
@@ -72,3 +71,28 @@ Die OAuth-Client-ID ist kein Geheimnis, daher genügt eine **Repository-Variable
 3. Speichern. Der Workflow liest den Wert über `${{ vars.VITE_GOOGLE_CLIENT_ID }}` und setzt ihn beim Build.
 
 > Hinweis: In der Google Cloud Console müssen für den OAuth-Client zusätzlich die autorisierten JavaScript-Ursprünge bzw. Redirect-URIs um `https://joschi127.github.io` ergänzt werden, damit der Login von der GitHub-Pages-Domain aus funktioniert.
+
+## Konfiguration (Dienstplan-Import per KI / Firebase AI Logic)
+
+Die automatische Erkennung des zugeschnittenen Dienstplan-Streifens nutzt **Firebase AI Logic** (Agent Platform / Vertex AI in einer EU-Region) mit **Firebase App Check** (reCAPTCHA Enterprise), siehe [ADR 0016](docs/adr/0016-ki-erkennung-ueber-firebase-ai-logic.md).
+
+### Einmalige Einrichtung in Firebase / Google Cloud
+1. In der [Firebase Console](https://console.firebase.google.com/) ein Projekt anlegen (oder das bestehende Google-Cloud-Projekt verbinden) und auf den **Blaze-Tarif** (Pay-as-you-go) umstellen – inkl. Budget-Warnung.
+2. Eine **Web-App** im Projekt registrieren (`apiKey`, `projectId`, `appId` notieren).
+3. **Firebase AI Logic** aktivieren und als Anbieter **Agent Platform Gemini API** (ehemals Vertex AI) wählen. Als Standort **`eu`** (EU-Multiregion) nutzen – aktuelle Flash-Modelle wie `gemini-3.8-flash` und `gemini-3.5-flash-lite` sind in Europa über `eu` verfügbar (nicht in einzelnen Subregionen wie `europe-west1`). Pro-Nutzer-Quota (z. B. 15 Anfragen/Min.) sowie eine monatliche Ausgabenobergrenze für Vertex AI setzen.
+4. **Firebase App Check** für die Web-App mit **reCAPTCHA Enterprise** einrichten (Site Key notieren; autorisierte Domains: `joschi127.github.io` sowie für lokale Tests ein Debug-Token in App Check hinterlegen) und App Check für Firebase AI Logic erzwingen.
+
+### Umgebungsvariablen (`.env.local` und GitHub Actions)
+Lokal in `.env.local` eintragen (und für das GitHub-Pages-Deployment als Repository-Variablen unter **Settings → Secrets and variables → Actions → Variables** anlegen):
+
+```
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_APP_ID=...
+VITE_FIREBASE_RECAPTCHA_SITE_KEY=...
+# Optional (Standardwerte stehen in .env):
+VITE_FIREBASE_AI_LOCATION=eu
+VITE_FIREBASE_AI_MODEL=gemini-3.8-flash
+# Nur lokal für localhost-Tests mit App Check:
+VITE_FIREBASE_APP_CHECK_DEBUG_TOKEN=true
+```

@@ -20,11 +20,11 @@ describe('collectLicenses', () => {
   const licenses = collectLicenses(root, runtimeDependencyDirs(root));
   const byName = (name) => licenses.find(entry => entry.name === name);
 
-  it('enthält App-Bibliotheken, Texterkennung samt Sprachdaten und Service-Worker-Laufzeit', () => {
-    for (const name of ['vue', 'dexie', '@ionic/core', 'tesseract.js', 'tesseract.js-core', 'Leptonica', 'workbox-core', 'buffer']) {
+  it('enthält App-Bibliotheken und Service-Worker-Laufzeit', () => {
+    for (const name of ['vue', 'dexie', '@ionic/core', '@firebase/ai', 'workbox-core']) {
       expect(byName(name), name).toBeDefined();
     }
-    expect(licenses.some(entry => entry.name.startsWith('Tesseract OCR – Sprachdaten'))).toBe(true);
+    expect(byName('tesseract.js')).toBeUndefined();
     expect(byName('shifthappens')).toBeUndefined();
   });
 
@@ -37,11 +37,5 @@ describe('collectLicenses', () => {
     const ionicVue = byName('@ionic/vue');
     expect(ionicVue.texts[0].text).toContain('Permission is hereby granted');
     expect(ionicVue.note).toMatch(/kein Lizenztext/);
-  });
-
-  it('BSD-2-Clause-Text ohne dritte Klausel', () => {
-    const text = byName('Leptonica').texts[0].text;
-    expect(text).toContain('2. Redistributions in binary form');
-    expect(text).not.toContain('Neither the name');
   });
 });

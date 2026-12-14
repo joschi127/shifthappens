@@ -1,0 +1,616 @@
+<template>
+  <div class="strip-cropper">
+    <!-- Interaktive Bildfläche mit Zoom, Schwenken und 4-Kanten-Zuschnitt -->
+    <div
+      ref="stageRef"
+      class="stage"
+      :style="{ aspectRatio: stageAspect }"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerUp"
+    >
+      <div class="viewport" :style="viewportStyle">
+        <canvas ref="imageCanvas" class="image-canvas" :style="imageTransformStyle"></canvas>
+
+        <!-- Abgedunkelte Bereiche außerhalb des Zuschnitts (zeigen klar, was abgeschnitten wird) -->
+        <div class="mask" :style="{ top: 0, left: 0, right: 0, height: pct(crop.top) }"></div>
+        <div class="mask" :style="{ top: pct(crop.bottom), left: 0, right: 0, bottom: 0 }"></div>
+        <div class="mask" :style="{ top: pct(crop.top), height: pct(crop.bottom - crop.top), left: 0, width: pct(crop.left) }"></div>
+        <div class="mask" :style="{ top: pct(crop.top), height: pct(crop.bottom - crop.top), left: pct(crop.right), right: 0 }"></div>
+
+        <!-- Zuschnitt-Rahmen -->
+        <div
+          class="crop-box"
+          :class="{ active: dragMode !== null || adjustingAngle }"
+          :style="cropBoxStyle"
+        >
+          <!-- Hilfslinien beim Ausrichten -->
+          <div class="guide-h" style="top: 33.33%"></div>
+          <div class="guide-h" style="top: 66.66%"></div>
+
+          <!-- 4 Kanten-Griffe (große Touch-Ziele für Smartphones) -->
+          <div class="edge-handle top" role="slider" aria-label="Obere Kante" data-edge="top"><span></span></div>
+          <div class="edge-handle bottom" role="slider" aria-label="Untere Kante" data-edge="bottom"><span></span></div>
+          <div class="edge-handle left" role="slider" aria-label="Linke Kante" data-edge="left"><span></span></div>
+          <div class="edge-handle right" role="slider" aria-label="Rechte Kante" data-edge="right"><span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Werkzeuge: Drehen, Zoom, Zeile antippen -->
+    <div class="toolbar">
+      <div class="tool-group">
+        <ion-button fill="outline" size="small" aria-label="90 Grad gegen den Uhrzeigersinn drehen" @click="emit('rotate', 'ccw')">
+          <ion-icon slot="icon-only" :icon="refreshOutline" class="mirror"></ion-icon>
+        </ion-button>
+        <ion-button fill="outline" size="small" aria-label="90 Grad im Uhrzeigersinn drehen" @click="emit('rotate', 'cw')">
+          <ion-icon slot="icon-only" :icon="refreshOutline"></ion-icon>
+        </ion-button>
+      </div>
+
+      <div class="tool-group">
+        <ion-button fill="outline" size="small" :disabled="zoom <= 1" aria-label="Herauszoomen" @click="stepZoom(-0.5)">
+          <ion-icon slot="icon-only" :icon="removeOutline"></ion-icon>
+        </ion-button>
+        <ion-button fill="clear" size="small" class="zoom-label" :disabled="zoom === 1 && panX === 0 && panY === 0" @click="resetView">
+          {{ Math.round(zoom * 100) }}%
+        </ion-button>
+        <ion-button fill="outline" size="small" :disabled="zoom >= MAX_ZOOM" aria-label="Hineinzoomen" @click="stepZoom(0.5)">
+          <ion-icon slot="icon-only" :icon="addOutline"></ion-icon>
+        </ion-button>
+      </div>
+
+      <button
+        type="button"
+        class="tap-toggle"
+        :class="{ active: tapToSelect }"
+        :aria-pressed="tapToSelect"
+        @click="tapToSelect = !tapToSelect"
+      >
+        Zeile antippen: {{ tapToSelect ? 'An' : 'Aus' }}
+      </button>
+    </div>
+
+    <!-- Fein-Geraderichten (-10° bis +10°) -->
+    <div class="straighten-row">
+      <label class="straighten-label" for="straighten-range">Geraderichten</label>
+      <input
+        id="straighten-range"
+        type="range"
+        min="-10"
+        max="10"
+        step="0.2"
+        :value="angle"
+        class="straighten-slider"
+        @pointerdown="adjustingAngle = true"
+        @pointerup="adjustingAngle = false"
+        @pointercancel="adjustingAngle = false"
+        @input="onAngleInput"
+      />
+      <button
+        type="button"
+        class="angle-value"
+        :disabled="angle === 0"
+        title="Auf 0° zurücksetzen"
+        @click="emit('update:angle', 0)"
+      >
+        {{ angle > 0 ? '+' : '' }}{{ angle.toFixed(1) }}°
+      </button>
+    </div>
+
+    <!-- Datenschutz-Vorschau: exakt der Streifen, der an das KI-Modell gesendet wird -->
+    <div class="preview-card">
+      <div class="preview-header">
+        <span class="preview-title">Ausschnitt für die Erkennung</span>
+        <span class="preview-hint">Name &amp; Kollegen abgeschnitten?</span>
+      </div>
+      <div class="preview-frame">
+        <canvas ref="previewCanvas" class="preview-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { IonButton, IonIcon } from '@ionic/vue';
+import { addOutline, refreshOutline, removeOutline } from 'ionicons/icons';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import type { Raster } from '../../import/raster';
+import { rasterToCanvas } from '../../import/imageInput';
+import {
+  CropBox,
+  clampCrop,
+  renderStripCanvas,
+  resizeCropEdge,
+  snapRowBand
+} from '../../import/stripCrop';
+
+const props = defineProps<{
+  image: Raster;
+  crop: CropBox;
+  angle: number;
+}>();
+
+const emit = defineEmits<{
+  (e: 'update:crop', value: CropBox): void;
+  (e: 'update:angle', value: number): void;
+  (e: 'rotate', direction: 'cw' | 'ccw'): void;
+}>();
+
+const MAX_ZOOM = 4;
+const stageRef = ref<HTMLDivElement | null>(null);
+const imageCanvas = ref<HTMLCanvasElement | null>(null);
+const previewCanvas = ref<HTMLCanvasElement | null>(null);
+
+const zoom = ref(1);
+const panX = ref(0); // Pixel-Versatz der Stage (nach Zoom)
+const panY = ref(0);
+const tapToSelect = ref(true);
+const adjustingAngle = ref(false);
+
+let sourceCanvas: HTMLCanvasElement | null = null;
+
+const stageAspect = computed(() => `${props.image.width} / ${Math.max(1, props.image.height)}`);
+
+const pct = (v: number) => `${(v * 100).toFixed(3)}%`;
+
+const cropBoxStyle = computed(() => ({
+  top: pct(props.crop.top),
+  left: pct(props.crop.left),
+  width: pct(props.crop.right - props.crop.left),
+  height: pct(props.crop.bottom - props.crop.top)
+}));
+
+const viewportStyle = computed(() => ({
+  transform: `translate(${panX.value}px, ${panY.value}px) scale(${zoom.value})`,
+  transformOrigin: '0 0'
+}));
+
+const imageTransformStyle = computed(() => ({
+  transform: props.angle !== 0 ? `rotate(${props.angle}deg)` : 'none'
+}));
+
+const clampPan = (nx: number, ny: number, z = zoom.value) => {
+  const rect = stageRef.value?.getBoundingClientRect();
+  if (!rect || z <= 1) return { x: 0, y: 0 };
+  const minX = rect.width * (1 - z);
+  const minY = rect.height * (1 - z);
+  return {
+    x: Math.max(minX, Math.min(0, nx)),
+    y: Math.max(minY, Math.min(0, ny))
+  };
+};
+
+const stepZoom = (delta: number) => {
+  const rect = stageRef.value?.getBoundingClientRect();
+  const nextZ = Math.max(1, Math.min(MAX_ZOOM, Math.round((zoom.value + delta) * 2) / 2));
+  if (!rect) { zoom.value = nextZ; return; }
+  // Um die Mitte des sichtbaren Ausschnitts zoomen
+  const cx = rect.width / 2;
+  const cy = rect.height / 2;
+  const ratio = nextZ / zoom.value;
+  const nextPan = clampPan(cx - (cx - panX.value) * ratio, cy - (cy - panY.value) * ratio, nextZ);
+  zoom.value = nextZ;
+  panX.value = nextPan.x;
+  panY.value = nextPan.y;
+};
+
+const resetView = () => {
+  zoom.value = 1;
+  panX.value = 0;
+  panY.value = 0;
+};
+
+const onAngleInput = (event: Event) => {
+  const val = Number((event.target as HTMLInputElement).value);
+  emit('update:angle', Math.abs(val) < 0.15 ? 0 : val);
+};
+
+// ---------- Bild und Vorschau zeichnen ----------
+const drawImage = () => {
+  sourceCanvas = rasterToCanvas(props.image);
+  if (!imageCanvas.value) return;
+  imageCanvas.value.width = props.image.width;
+  imageCanvas.value.height = props.image.height;
+  imageCanvas.value.getContext('2d')!.drawImage(sourceCanvas, 0, 0);
+  drawPreview();
+};
+
+const drawPreview = () => {
+  if (!sourceCanvas || !previewCanvas.value) return;
+  const strip = renderStripCanvas(sourceCanvas, props.crop, props.angle, 900);
+  previewCanvas.value.width = strip.width;
+  previewCanvas.value.height = strip.height;
+  previewCanvas.value.getContext('2d')!.drawImage(strip, 0, 0);
+};
+
+onMounted(drawImage);
+watch(() => props.image, () => {
+  resetView();
+  nextTick(drawImage);
+});
+watch([() => props.crop, () => props.angle], () => {
+  nextTick(drawPreview);
+}, { deep: true });
+
+// ---------- Touch- & Maus-Interaktion (Kanten, Verschieben, Pan, Pinch-Zoom, Tap) ----------
+type DragMode = 'top' | 'bottom' | 'left' | 'right' | 'move' | 'pan' | 'pinch' | null;
+const dragMode = ref<DragMode>(null);
+
+const activePointers = new Map<number, { x: number; y: number }>();
+let startNorm = { x: 0, y: 0 };
+let startClient = { x: 0, y: 0 };
+let startCrop: CropBox = { ...props.crop };
+let startPan = { x: 0, y: 0 };
+let pinchStart: { dist: number; zoom: number; midX: number; midY: number; panX: number; panY: number } | null = null;
+let tapCandidate: { x: number; y: number; normY: number } | null = null;
+
+const clientToNorm = (clientX: number, clientY: number) => {
+  const rect = stageRef.value!.getBoundingClientRect();
+  const vx = (clientX - rect.left - panX.value) / zoom.value;
+  const vy = (clientY - rect.top - panY.value) / zoom.value;
+  return {
+    x: vx / rect.width,
+    y: vy / rect.height
+  };
+};
+
+const startPinch = () => {
+  const pts = [...activePointers.values()];
+  if (pts.length < 2 || !stageRef.value) return;
+  const rect = stageRef.value.getBoundingClientRect();
+  const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+  const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+  dragMode.value = 'pinch';
+  tapCandidate = null;
+  pinchStart = { dist: Math.max(10, dist), zoom: zoom.value, midX, midY, panX: panX.value, panY: panY.value };
+};
+
+const onPointerDown = (event: PointerEvent) => {
+  if (!stageRef.value) return;
+  stageRef.value.setPointerCapture(event.pointerId);
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (activePointers.size === 2) {
+    startPinch();
+    return;
+  }
+  if (activePointers.size > 2) return;
+
+  const target = event.target as HTMLElement | null;
+  const edgeAttr = target?.closest('[data-edge]')?.getAttribute('data-edge') as 'top' | 'bottom' | 'left' | 'right' | null;
+
+  startClient = { x: event.clientX, y: event.clientY };
+  startNorm = clientToNorm(event.clientX, event.clientY);
+  startCrop = { ...props.crop };
+  startPan = { x: panX.value, y: panY.value };
+  tapCandidate = null;
+
+  if (edgeAttr) {
+    dragMode.value = edgeAttr;
+    return;
+  }
+
+  const insideCrop =
+    startNorm.x >= props.crop.left &&
+    startNorm.x <= props.crop.right &&
+    startNorm.y >= props.crop.top &&
+    startNorm.y <= props.crop.bottom;
+
+  if (insideCrop) {
+    dragMode.value = 'move';
+  } else {
+    // Außerhalb des Rahmens: bei Zoom schwenken, bei kurzem Tipp auf Zeile springen
+    dragMode.value = zoom.value > 1 ? 'pan' : null;
+    if (tapToSelect.value) {
+      tapCandidate = { x: event.clientX, y: event.clientY, normY: startNorm.y };
+    }
+  }
+};
+
+const onPointerMove = (event: PointerEvent) => {
+  if (!activePointers.has(event.pointerId)) return;
+  activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (dragMode.value === 'pinch' && pinchStart && activePointers.size >= 2 && stageRef.value) {
+    const pts = [...activePointers.values()];
+    const rect = stageRef.value.getBoundingClientRect();
+    const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const midX = (pts[0].x + pts[1].x) / 2 - rect.left;
+    const midY = (pts[0].y + pts[1].y) / 2 - rect.top;
+    const nextZ = Math.max(1, Math.min(MAX_ZOOM, pinchStart.zoom * (dist / pinchStart.dist)));
+    const ratio = nextZ / pinchStart.zoom;
+    const clamped = clampPan(
+      midX - (pinchStart.midX - pinchStart.panX) * ratio,
+      midY - (pinchStart.midY - pinchStart.panY) * ratio,
+      nextZ
+    );
+    zoom.value = nextZ;
+    panX.value = clamped.x;
+    panY.value = clamped.y;
+    return;
+  }
+
+  if (tapCandidate && Math.hypot(event.clientX - tapCandidate.x, event.clientY - tapCandidate.y) > 10) {
+    tapCandidate = null;
+  }
+
+  if (!dragMode.value) return;
+
+  if (dragMode.value === 'pan') {
+    const clamped = clampPan(
+      startPan.x + (event.clientX - startClient.x),
+      startPan.y + (event.clientY - startClient.y)
+    );
+    panX.value = clamped.x;
+    panY.value = clamped.y;
+    return;
+  }
+
+  const cur = clientToNorm(event.clientX, event.clientY);
+  if (dragMode.value === 'move') {
+    const dx = cur.x - startNorm.x;
+    const dy = cur.y - startNorm.y;
+    const w = startCrop.right - startCrop.left;
+    const h = startCrop.bottom - startCrop.top;
+    const left = Math.max(0, Math.min(1 - w, startCrop.left + dx));
+    const top = Math.max(0, Math.min(1 - h, startCrop.top + dy));
+    emit('update:crop', clampCrop({ left, right: left + w, top, bottom: top + h }));
+    return;
+  }
+
+  if (dragMode.value === 'top' || dragMode.value === 'bottom') {
+    emit('update:crop', resizeCropEdge(startCrop, dragMode.value, cur.y));
+  } else if (dragMode.value === 'left' || dragMode.value === 'right') {
+    emit('update:crop', resizeCropEdge(startCrop, dragMode.value, cur.x));
+  }
+};
+
+const onPointerUp = (event: PointerEvent) => {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size < 2) pinchStart = null;
+  if (activePointers.size === 0) {
+    if (tapCandidate && event.type === 'pointerup') {
+      const snapped = snapRowBand(props.image, tapCandidate.normY, props.crop);
+      emit('update:crop', snapped);
+    }
+    tapCandidate = null;
+    dragMode.value = null;
+  }
+};
+</script>
+
+<style scoped>
+.strip-cropper {
+  padding: 0 12px;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  max-height: 58vh;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #1f1f1f;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.image-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.mask {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+}
+
+.crop-box {
+  position: absolute;
+  border: 2px solid var(--ion-color-primary);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  box-sizing: border-box;
+  cursor: move;
+}
+
+.guide-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.crop-box.active .guide-h {
+  opacity: 1;
+}
+
+/* Große unsichtbare Touch-Ziele an den 4 Kanten mit sichtbarer Griffleiste */
+.edge-handle {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+
+.edge-handle span {
+  display: block;
+  background: #ffffff;
+  border: 2px solid var(--ion-color-primary);
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.edge-handle.top,
+.edge-handle.bottom {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 36px;
+  cursor: ns-resize;
+}
+
+.edge-handle.top { top: -18px; }
+.edge-handle.bottom { bottom: -18px; }
+
+.edge-handle.top span,
+.edge-handle.bottom span {
+  width: 42px;
+  height: 8px;
+}
+
+.edge-handle.left,
+.edge-handle.right {
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 54px;
+  cursor: ew-resize;
+}
+
+.edge-handle.left { left: -18px; }
+.edge-handle.right { right: -18px; }
+
+.edge-handle.left span,
+.edge-handle.right span {
+  width: 8px;
+  height: 34px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mirror {
+  transform: scaleX(-1);
+}
+
+.zoom-label {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tap-toggle {
+  border: 1px solid var(--ion-color-medium);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ion-text-color);
+  font-size: 0.78rem;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.tap-toggle.active {
+  border-color: var(--ion-color-primary);
+  background: rgba(var(--ion-color-primary-rgb), 0.12);
+  color: var(--ion-color-primary);
+  font-weight: 600;
+}
+
+.straighten-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.straighten-label {
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+  white-space: nowrap;
+}
+
+.straighten-slider {
+  flex: 1;
+  accent-color: var(--ion-color-primary);
+}
+
+.angle-value {
+  min-width: 48px;
+  border: none;
+  background: transparent;
+  color: var(--ion-color-primary);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.angle-value:disabled {
+  color: var(--ion-color-medium);
+  cursor: default;
+}
+
+.preview-card {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--ion-color-light);
+  border: 1px solid rgba(var(--ion-color-medium-rgb), 0.25);
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.preview-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.preview-hint {
+  font-size: 0.75rem;
+  color: var(--ion-color-medium);
+}
+
+.preview-frame {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid rgba(var(--ion-color-medium-rgb), 0.3);
+}
+
+.preview-canvas {
+  display: block;
+  width: 100%;
+  max-height: 110px;
+  object-fit: contain;
+}
+</style>

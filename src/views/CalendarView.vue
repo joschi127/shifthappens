@@ -305,10 +305,10 @@ const isShiftCrossingMidnight = (shift: Shift) => {
   });
 };
 
-// Dienstplan-Import für den angezeigten Monat
+// Dienstplan-Import öffnen (Monat & Jahr werden dort mit dem Folgemonat vorbelegt)
 const router = useRouter();
 const openImport = () => {
-  router.push({ path: '/import', query: { month: `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, '0')}` } });
+  router.push('/import');
 };
 
 // "Geprüft": Prüfhinweis entfernen (ADR 0014)

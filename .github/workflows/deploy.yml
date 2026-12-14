@@ -41,6 +41,12 @@ jobs:
           # Wird beim Build in die App eingebacken (Vite). Als Repository-Variable
           # unter Settings → Secrets and variables → Actions → Variables anlegen.
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_RECAPTCHA_SITE_KEY: ${{ vars.VITE_FIREBASE_RECAPTCHA_SITE_KEY }}
+          VITE_FIREBASE_AI_LOCATION: ${{ vars.VITE_FIREBASE_AI_LOCATION }}
+          VITE_FIREBASE_AI_MODEL: ${{ vars.VITE_FIREBASE_AI_MODEL }}
 
       - name: SPA-Fallback (404.html) erstellen
         run: cp dist/index.html dist/404.html

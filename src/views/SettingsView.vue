@@ -32,22 +32,6 @@
 
         <ion-item>
           <div class="settings-field">
-            <ion-label position="stacked">Name im Dienstplan</ion-label>
-            <tag-list-input
-              :model-value="importProfile.rosterNames"
-              placeholder="z.B. Anna Müller"
-              @update:model-value="updateProfile({ rosterNames: $event })"
-            ></tag-list-input>
-            <ion-note class="field-help">
-              So, wie du im Dienstplan geführt wirst, z. B. „Müller, Anna“ oder nur „Müller“. Mehrere
-              Schreibweisen möglich, etwa für verschiedene Arbeitgeber. Pläne, in denen statt Namen nur
-              Kürzel stehen (z. B. „AMü“), werden nicht unterstützt.
-            </ion-note>
-          </div>
-        </ion-item>
-
-        <ion-item>
-          <div class="settings-field">
             <ion-label position="stacked">Kürzel ohne Eintrag</ion-label>
             <tag-list-input
               :model-value="importProfile.ignoreCodes"

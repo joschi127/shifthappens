@@ -10,30 +10,39 @@
     </ion-header>
 
     <ion-content :fullscreen="true">
-      <!-- Schritt 1: Quelle, Monat, Format -->
+      <!-- Schritt 1: Monat, Jahr & Bild wählen -->
       <div v-if="step === 'source'" class="ion-padding">
         <p class="intro">
-          Fotografiere den Dienstplan oder wähle ein Bild aus. Die Erkennung läuft nur auf diesem Gerät,
-          das Foto wird nicht gespeichert.
+          Fotografiere deinen Dienstplan oder wähle ein Bild aus. Im nächsten Schritt schneidest du nur deine
+          eigene Zeile ohne Namen zu – erst danach wird dieser anonyme Streifen zur Auswertung an Google Gemini (EU)
+          gesendet. Das Foto wird nicht gespeichert.
         </p>
 
         <ion-list :inset="true">
           <ion-item>
-            <ion-select v-model="monthKey" label="Monat" interface="action-sheet">
-              <ion-select-option v-for="m in monthOptions" :key="m.key" :value="m.key">{{ m.label }}</ion-select-option>
+            <ion-select v-model="selectedMonth" label="Monat" interface="action-sheet">
+              <ion-select-option v-for="(label, idx) in MONTHS" :key="idx + 1" :value="idx + 1">
+                {{ label }}
+              </ion-select-option>
             </ion-select>
           </ion-item>
           <ion-item>
-            <ion-select v-model="formatId" label="Aufbau je Person" interface="action-sheet">
-              <ion-select-option v-for="f in formats" :key="f.id" :value="f.id">{{ f.name }}</ion-select-option>
+            <ion-select v-model="selectedYear" label="Jahr" interface="action-sheet">
+              <ion-select-option v-for="y in yearOptions" :key="y" :value="y">
+                {{ y }}
+              </ion-select-option>
             </ion-select>
           </ion-item>
         </ion-list>
 
-        <ion-note v-if="!rosterNames.length" class="hint">
-          Tipp: Mit deinem „Name im Dienstplan“ findet die App deine Zeile automatisch.
-          <router-link to="/settings">Jetzt in den Einstellungen eintragen</router-link>
+        <ion-note v-if="!isOnline" class="hint warning">
+          Du bist derzeit offline. Für die automatische KI-Erkennung wird eine aktive Internetverbindung benötigt.
         </ion-note>
+        <ion-note v-else-if="!aiConfigured" class="hint warning">
+          Hinweis: Die Firebase-KI-Konfiguration fehlt in dieser Umgebung noch. Du kannst den Zuschnitt bereits testen;
+          für die Erkennung müssen die Firebase-Variablen eingerichtet sein.
+        </ion-note>
+
         <ion-note v-if="!templates.some(t => t.codes?.length)" class="hint warning">
           Es gibt noch keine Schicht-Vorlagen mit Schichtkürzeln. Lege zuerst Vorlagen an, z. B. „Frühdienst“ mit Kürzel „F01“.
           <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
@@ -47,23 +56,23 @@
           </button>
           <!-- Auf- und Zuklappen animiert: Zeilenhöhe des Rasters von 0fr auf 1fr -->
           <div id="explain-templates" class="explain-collapse" :class="{ open: explainTemplates }" :aria-hidden="!explainTemplates" :inert="!explainTemplates">
-          <div class="explain-inner"><div class="explain-text">
-            <p>
-              Die App liest deinen Dienstplan direkt hier auf deinem Handy. Damit das zuverlässig klappt, muss sie wissen,
-              welche Kürzel in deinem Plan vorkommen und welche Schicht jeweils dahintersteckt, z. B. „F01“ = Frühdienst von 6:00 bis 14:00.
-            </p>
-            <ul>
-              <li><strong>Weniger Lesefehler:</strong> Die App sucht gezielt nach deinen Kürzeln und verwechselt dadurch seltener, z. B. eine 0 mit einem O.</li>
-              <li><strong>Kein Raten:</strong> Nur Kürzel, die sie kennt, trägt sie direkt ein. Alles andere zeigt sie dir zum Nachschauen.</li>
-              <li><strong>Gleich die richtigen Zeiten:</strong> Über die Vorlage weiß sie Beginn, Ende und Pausen deiner Schicht.</li>
-            </ul>
-            <p>
-              Am besten legst du deine üblichen Schichten einmal an und trägst bei jeder das Kürzel aus deinem Plan ein.
-              Urlaub oder Krankheit legst du als Vorlage der Art „Abwesenheit“ an. Taucht später ein neues Kürzel auf, ist das kein Problem:
-              Beim Import tippst du es an, wählst die passende Vorlage und lässt es dir für das nächste Mal merken.
-            </p>
-            <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
-          </div></div>
+            <div class="explain-inner"><div class="explain-text">
+              <p>
+                Damit die App deine erkannten Kürzel direkt als fertige Schichten eintragen kann, muss sie wissen,
+                welche Schicht hinter welchem Kürzel steckt, z. B. „F01“ = Frühdienst von 07:00 bis 15:30.
+              </p>
+              <ul>
+                <li><strong>Bessere Erkennung:</strong> Deine bekannten Kürzel werden als Lesehilfe mitgegeben, damit z. B. 0 und O sicher unterschieden werden.</li>
+                <li><strong>Kein Raten:</strong> Unbekannte oder handschriftlich geänderte Einträge zeigt dir die App zum Nachschauen.</li>
+                <li><strong>Gleich die richtigen Zeiten:</strong> Über die Vorlage kennt die App Beginn, Ende und Pausen deiner Schicht.</li>
+              </ul>
+              <p>
+                Am besten legst du deine üblichen Schichten einmal an und trägst bei jeder das Kürzel aus deinem Plan ein.
+                Urlaub oder Krankheit legst du als Vorlage der Art „Abwesenheit“ an. Taucht später ein neues Kürzel auf, kannst du es
+                direkt beim Import zuordnen und für das nächste Mal merken.
+              </p>
+              <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
+            </div></div>
           </div>
         </div>
 
@@ -79,57 +88,51 @@
         <input ref="fileInput" type="file" accept="image/*,application/pdf" hidden @change="onFile" />
       </div>
 
-      <!-- Schritt 2: Bereich -->
-      <div v-else-if="step === 'region' && image" class="region-step">
-        <p class="ion-padding-horizontal step-text">
-          {{ regionMessage }}
-        </p>
-        <!-- während der automatischen Suche ausgeblendet, sonst erscheinen kurz Platzhalter-Ecken; beim Antippen
-             sichtbar lassen, damit die Ansicht nicht springt -->
-        <region-selector v-if="!searching" v-model:corners="corners" :image="image" @tap="selectRowAt"></region-selector>
+      <!-- Schritt 2: Eigenen Streifen zuschneiden -->
+      <div v-else-if="step === 'crop' && image" class="crop-step">
+        <div class="ion-padding-horizontal crop-header">
+          <p class="step-text">
+            <strong>{{ monthLabel }}</strong> ({{ daysInMonth }} Tage) – schneide deine eigene Zeile ohne deinen Namen zu.
+            <span v-if="image.height > image.width">
+              Das Foto liegt hochkant: drehe es zuerst waagerecht.
+            </span>
+          </p>
+        </div>
+
+        <strip-cropper
+          v-model:crop="crop"
+          v-model:angle="angle"
+          :image="image"
+          @rotate="rotate"
+        ></strip-cropper>
+
         <div class="ion-padding">
-          <div class="person-row">
-            <ion-button fill="outline" size="small" :disabled="busy" @click="movePerson(-1)">
-              <ion-icon slot="start" :icon="chevronUpOutline"></ion-icon>
-              Person darüber
-            </ion-button>
-            <ion-button fill="outline" size="small" :disabled="busy" @click="movePerson(1)">
-              <ion-icon slot="start" :icon="chevronDownOutline"></ion-icon>
-              Person darunter
-            </ion-button>
-          </div>
-          <div class="rotate-row">
-            <ion-button fill="outline" size="small" @click="rotate('ccw')">
-              <ion-icon slot="start" :icon="refreshOutline" class="mirror"></ion-icon>
-              Drehen
-            </ion-button>
-            <ion-button fill="outline" size="small" @click="rotate('cw')">
-              <ion-icon slot="start" :icon="refreshOutline"></ion-icon>
-              Drehen
-            </ion-button>
-            <ion-button fill="clear" size="small" :disabled="busy" @click="findOwnBlock()">Automatisch suchen</ion-button>
-          </div>
-          <ion-button expand="block" :disabled="busy" @click="runRecognition">Weiter: Erkennen</ion-button>
-          <ion-button expand="block" fill="clear" @click="reset">Anderes Bild</ion-button>
+          <ion-note class="privacy-note">
+            Datenschutz: Nur der oben gezeigte Bildstreifen (ohne Namen, Kollegen und EXIF-Daten) wird zur Erkennung an Google Gemini (EU) gesendet.
+          </ion-note>
+          <ion-note v-if="!isOnline" class="hint warning inline-hint">
+            Keine Internetverbindung – bitte verbinde dich, um den Streifen auswerten zu lassen.
+          </ion-note>
+          <ion-button expand="block" :disabled="busy || !isOnline" @click="runRecognition">
+            <ion-icon slot="start" :icon="sparklesOutline"></ion-icon>
+            Streifen erkennen
+          </ion-button>
+          <ion-button expand="block" fill="clear" :disabled="busy" @click="reset">Anderes Bild</ion-button>
         </div>
       </div>
 
       <!-- Erkennung läuft -->
       <div v-if="busy" class="ion-padding busy">
         <p>{{ busyText }}</p>
-        <ion-progress-bar :value="progress ?? 0" :type="progress === null ? 'indeterminate' : 'determinate'"></ion-progress-bar>
+        <ion-progress-bar type="indeterminate"></ion-progress-bar>
       </div>
 
       <!-- Schritt 3: Bestätigen -->
       <div v-if="step === 'confirm' && !busy">
         <p class="ion-padding-horizontal step-text">
-          Bitte prüfen. Gelb markierte Tage sind unsicher erkannt: antippen und bestätigen oder korrigieren.
-          Unbestätigte werden mit „?!“ gespeichert.
+          <strong>{{ monthLabel }}</strong> – bitte prüfen. Gelb markierte Tage sind unsicher oder handschriftlich geändert:
+          antippen und bestätigen oder korrigieren. Unbestätigte werden mit „?!“ gespeichert.
         </p>
-        <ion-note v-if="warpedPaper" class="hint warning">
-          Das Blatt scheint stark gewölbt oder geknickt, deshalb konnten viele Tage nicht sicher gelesen werden.
-          Für ein besseres Ergebnis: Blatt glatt hinlegen, gerade von oben fotografieren oder den Dokumentenmodus der Kamera nutzen.
-        </ion-note>
         <ion-list>
           <ion-item v-for="(day, index) in proposals" :key="day.date" :class="{ 'uncertain-row': dayIsUncertain(day) }" lines="full">
             <div slot="start" class="date-cell">
@@ -154,6 +157,9 @@
                 <span v-if="day.uncertainEmpty" class="flag">?!</span>
                 frei
               </button>
+              <div v-for="(note, nIdx) in reviewNotesOf(day)" :key="'r' + nIdx" class="review-note">
+                {{ note }}
+              </div>
               <div v-for="conflict in conflictsOf(day.date)" :key="conflict.shift.date + conflict.shift.name" class="conflict">
                 <ion-checkbox :checked="conflict.include" label-placement="end" @ionChange="conflict.include = $event.detail.checked">
                   Eigene Schicht „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ vorhanden – trotzdem hinzufügen
@@ -167,7 +173,7 @@
           </ion-item>
         </ion-list>
 
-        <div v-if="plan && plan.removals.length" class="ion-padding-horizontal">
+        <div v-if="plan && plan.removals.length" class="ion-padding-horizontal removals-row">
           <ion-checkbox :checked="applyRemovals" label-placement="end" @ionChange="applyRemovals = $event.detail.checked">
             {{ plan.removals.length }} früher importierte Schicht(en) fehlen in dieser Fassung und werden entfernt
           </ion-checkbox>
@@ -175,7 +181,7 @@
 
         <div class="ion-padding">
           <ion-button expand="block" :disabled="busy" @click="save">Speichern</ion-button>
-          <ion-button expand="block" fill="clear" @click="step = 'region'">Zurück zum Bereich</ion-button>
+          <ion-button expand="block" fill="clear" @click="step = 'crop'">Zurück zum Zuschnitt</ion-button>
         </div>
       </div>
 
@@ -183,6 +189,9 @@
       <ion-modal :is-open="assign !== null" :initial-breakpoint="0.75" :breakpoints="[0, 0.75, 1]" @didDismiss="assign = null">
         <ion-content class="ion-padding">
           <h3>{{ assignTitle }}</h3>
+          <p v-if="assignItem?.review" class="review-modal-note">
+            Hinweis: {{ assignItem.review }}
+          </p>
           <p v-if="assignItem && isUnassigned(assignItem)" class="muted">
             Das Kürzel „{{ assignItem.code }}“ ist keiner Vorlage zugeordnet. Wähle unten eine Vorlage oder:
           </p>
@@ -225,102 +234,77 @@ import {
   IonList, IonItem, IonLabel, IonNote, IonSelect, IonSelectOption, IonProgressBar, IonModal, IonCheckbox,
   toastController, alertController, onIonViewWillEnter
 } from '@ionic/vue';
-import { addOutline, cameraOutline, chevronDownOutline, chevronUpOutline, imageOutline, informationCircleOutline, refreshOutline } from 'ionicons/icons';
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { db, ImportTemplate, ShiftType } from '../db';
-import RegionSelector from '../components/import/RegionSelector.vue';
-import { getImportProfile, getImportTemplates, saveImportProfile, saveImportTemplates } from '../services/importSettingsService';
+import { addOutline, cameraOutline, chevronDownOutline, imageOutline, informationCircleOutline, sparklesOutline } from 'ionicons/icons';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { useRouter } from 'vue-router';
+import { db, ShiftType } from '../db';
+import StripCropper from '../components/import/StripCropper.vue';
+import { getImportProfile, saveImportProfile } from '../services/importSettingsService';
 import { markLocalModified } from '../services/googleDriveService';
-import { Quad } from '../import/geometry';
 import { Raster, rotate90 } from '../import/raster';
-import { ImageInputError, loadImageFile } from '../import/imageInput';
-import { getBrowserEngine, releaseBrowserEngine } from '../import/browserEngine';
-import { BlockMatch, locateBlock, locateBlockAt, locateOwnBlock } from '../import/blockFinder';
-import { OcrWord } from '../import/ocr';
-import { recognizeOwnBlock } from '../import/recognizeOwnBlock';
-import { DayProposal, DayReading, ProposalItem, ignoreCodeIn, rematchUnknown, resolveShifts } from '../import/resolveShifts';
+import { ImageInputError, loadImageFile, rasterToCanvas } from '../import/imageInput';
+import { CropBox, DEFAULT_CROP, exportStripJpeg } from '../import/stripCrop';
+import { formatMonthLabel, getDaysInMonth, getNextMonth } from '../import/aiPrompt';
+import { AiRecognitionError, isAiRecognitionConfigured, recognizeScheduleStrip } from '../import/aiRecognizer';
+import { DayProposal, ProposalItem, ignoreCodeIn, rematchUnknown, resolveShifts } from '../import/resolveShifts';
 import { ImportPlan, PlannedShift, planImport } from '../import/importPlan';
-import { IMPORT_FORMATS, learnedBlockRatio, mergeFormats } from '../import/formats';
 import { normalizeShiftCode, parseShiftCode, sameShiftCode } from '../utils/shiftCodes';
 import { sameEntry } from '../utils/tagList';
 
-const route = useRoute();
 const router = useRouter();
 
-type Step = 'source' | 'region' | 'confirm';
+type Step = 'source' | 'crop' | 'confirm';
 const step = ref<Step>('source');
 const busy = ref(false);
 const busyText = ref('');
-const progress = ref<number | null>(null);
 
-// ---------- Monat ----------
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const now = new Date();
-const keyOf = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
-const monthOptions = Array.from({ length: 6 }, (_, i) => {
-  const d = new Date(now.getFullYear(), now.getMonth() - 1 + i, 1);
-  return { key: keyOf(d.getFullYear(), d.getMonth() + 1), label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}` };
+// ---------- Online-Status & KI-Konfiguration ----------
+const isOnline = ref(typeof navigator === 'undefined' ? true : navigator.onLine);
+const aiConfigured = isAiRecognitionConfigured();
+const updateOnline = () => { isOnline.value = navigator.onLine; };
+onMounted(() => {
+  window.addEventListener('online', updateOnline);
+  window.addEventListener('offline', updateOnline);
 });
-// Vorschlag: übergebener Monat (aus dem Kalender) oder nächster Monat
-const initialMonth = typeof route.query.month === 'string' && /^\d{4}-\d{2}$/.test(route.query.month)
-  ? route.query.month : monthOptions[2].key;
-if (!monthOptions.some(m => m.key === initialMonth)) {
-  const [y, m] = initialMonth.split('-').map(Number);
-  monthOptions.unshift({ key: initialMonth, label: `${MONTHS[m - 1]} ${y}` });
-}
-const monthKey = ref(initialMonth);
-const year = computed(() => Number(monthKey.value.slice(0, 4)));
-const month = computed(() => Number(monthKey.value.slice(5, 7)));
-const daysInMonth = computed(() => new Date(year.value, month.value, 0).getDate());
+onUnmounted(() => {
+  window.removeEventListener('online', updateOnline);
+  window.removeEventListener('offline', updateOnline);
+});
+
+// ---------- Monat & Jahr (immer vorausgewählt: Folgemonat) ----------
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const nextMonth = getNextMonth();
+const selectedMonth = ref(nextMonth.month);
+const selectedYear = ref(nextMonth.year);
+const baseYear = new Date().getFullYear();
+const yearOptions = Array.from({ length: 4 }, (_, i) => baseYear - 1 + i);
+
+const monthKey = computed(() => `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`);
+const monthLabel = computed(() => formatMonthLabel(selectedYear.value, selectedMonth.value));
+const daysInMonth = computed(() => getDaysInMonth(selectedYear.value, selectedMonth.value));
 
 // ---------- Einstellungen und Vorlagen ----------
 const templates = ref<ShiftType[]>([]);
-const rosterNames = ref<string[]>([]);
 const ignoreCodes = ref<string[]>([]);
-const formats = ref<ImportTemplate[]>(IMPORT_FORMATS);
-const formatId = ref(IMPORT_FORMATS[0].id);
-const format = computed(() => formats.value.find(f => f.id === formatId.value) ?? IMPORT_FORMATS[0]);
-
-// Erklärung zu den Schicht-Vorlagen, standardmäßig zugeklappt
 const explainTemplates = ref(false);
 
-// Bei jedem Betreten neu laden: Name und Vorlagen können zwischendurch in den Einstellungen geändert worden sein
-let formatChosen = false;
 onIonViewWillEnter(async () => {
   templates.value = await db.shiftTypes.orderBy('order').toArray();
   const profile = await getImportProfile();
-  rosterNames.value = profile.rosterNames;
   ignoreCodes.value = profile.ignoreCodes;
-  const saved = await getImportTemplates();
-  formats.value = mergeFormats(saved);
-  const lastUsed = saved.find(s => s.lastUsed);
-  if (lastUsed && !formatChosen) formatId.value = lastUsed.id;
   // Zurück vom Anlegen einer Vorlage: unbekannte Kürzel, die jetzt passen, zuordnen
   if (step.value === 'confirm' && rematchUnknown(proposals.value, templates.value)) await refreshPlan();
-  formatChosen = true;
 });
 
-// Erkennung im Speicher wieder freigeben, wenn die Ansicht verlassen wird
-onUnmounted(() => { releaseBrowserEngine(); });
-
-// ---------- Bild ----------
+// ---------- Bild & Zuschnitt ----------
 const cameraInput = ref<HTMLInputElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const image = shallowRef<Raster | null>(null);
-const corners = ref<Quad>([[0, 0], [1, 0], [1, 1], [0, 1]]);
-const regionMessage = ref('');
-const searching = ref(false);
-
-// Ohne Treffer: schmaler Streifen über die ganze Breite, damit beim Zoomen das ganze Blatt zum Antippen sichtbar ist
-const defaultCorners = (img: Raster): Quad => {
-  const mx = img.width * 0.04, my = img.height * 0.46;
-  return [[mx, my], [img.width - mx, my], [img.width - mx, my + img.height * 0.08], [mx, my + img.height * 0.08]];
-};
-const TAP_HINT = 'Tippe auf deinen Namen oder irgendwo in deine Zeile, die App richtet den Bereich über die ganze Tabellenbreite aus.';
+const crop = ref<CropBox>({ ...DEFAULT_CROP });
+const angle = ref(0);
 
 const toast = async (message: string, color = 'medium') => {
-  const t = await toastController.create({ message, duration: 3500, color });
+  const t = await toastController.create({ message, duration: 4000, color });
   await t.present();
 };
 
@@ -330,10 +314,12 @@ const onFile = async (event: Event) => {
   input.value = '';
   if (!file) return;
   try {
-    busy.value = true; busyText.value = 'Bild wird geladen …'; progress.value = null;
+    busy.value = true;
+    busyText.value = 'Bild wird geladen …';
     image.value = await loadImageFile(file);
-    step.value = 'region';
-    await findOwnBlock();
+    crop.value = { ...DEFAULT_CROP };
+    angle.value = 0;
+    step.value = 'crop';
   } catch (error) {
     await toast(error instanceof ImageInputError ? error.message : 'Das Bild konnte nicht verarbeitet werden.', 'danger');
   } finally {
@@ -341,174 +327,55 @@ const onFile = async (event: Event) => {
   }
 };
 
-const rotate = async (direction: 'cw' | 'ccw') => {
+const rotate = (direction: 'cw' | 'ccw') => {
   if (!image.value) return;
   image.value = rotate90(image.value, direction);
-  corners.value = defaultCorners(image.value);
-  await findOwnBlock(false);
+  crop.value = { ...DEFAULT_CROP };
+  angle.value = 0;
 };
 
-// Sucht den eigenen Block; beim ersten Versuch auch im gedrehten Bild (90° in beide Richtungen, 180°)
-const findOwnBlock = async (tryRotations = true) => {
-  if (!image.value) return;
-  if (!rosterNames.value.length) {
-    corners.value = defaultCorners(image.value);
-    regionMessage.value = TAP_HINT + ' Tipp: Trägst du in den Einstellungen deinen „Name im Dienstplan“ ein, sucht die App deine Zeile selbst.';
-    return;
-  }
-  busy.value = true; searching.value = true; busyText.value = 'Deine Zeile wird gesucht (beim ersten Mal werden die Erkennungsdaten geladen) …'; progress.value = null;
-  try {
-    const engine = await getBrowserEngine();
-    const options = { rosterNames: rosterNames.value, days: daysInMonth.value, blockRatio: format.value.blockRatio ?? 2.9,
-      subRows: format.value.subRows ?? 1, dutyCodes: vocabulary().dutyOnly };
-    let match: BlockMatch | null = null;
-    if (tryRotations) {
-      const found = await locateOwnBlock(image.value, engine, options, () => { busyText.value = 'Deine Zeile wird im gedrehten Bild gesucht …'; });
-      if (found) {
-        image.value = found.image; match = found.match;
-        imageWords = { image: found.image, words: found.words }; // fürs Antippen wiederverwenden
-      }
-    } else {
-      match = await locateBlock(image.value, engine, options);
-    }
-    if (match) {
-      corners.value = match.corners;
-      regionMessage.value = (match.partialName ? 'Deine Zeile wurde anhand eines Namensteils gefunden. ' : 'Deine Zeile wurde gefunden. ')
-        + 'Falsche Person? Tippe auf die richtige oder nutze „Person darüber/darunter“.';
-    } else {
-      corners.value = defaultCorners(image.value);
-      regionMessage.value = 'Deine Zeile wurde nicht automatisch gefunden. ' + TAP_HINT + ' Steht das Bild auf dem Kopf oder quer, vorher drehen.';
-    }
-  } catch (error) {
-    console.error(error);
-    corners.value = defaultCorners(image.value);
-    regionMessage.value = 'Die automatische Suche ist fehlgeschlagen. ' + TAP_HINT;
-  } finally {
-    searching.value = false;
-    busy.value = false;
-  }
+const reset = () => {
+  image.value = null;
+  crop.value = { ...DEFAULT_CROP };
+  angle.value = 0;
+  step.value = 'source';
+  proposals.value = [];
+  plan.value = null;
 };
 
-// ---------- Zeile antippen ----------
-// Texterkennung des ganzen Bildes (Tageszahlen) für das Antippen merken, solange sich das Bild nicht ändert
-let imageWords: { image: Raster; words: OcrWord[] } | null = null;
-const wordsOf = async (img: Raster) => {
-  if (imageWords?.image !== img) {
-    const engine = await getBrowserEngine();
-    imageWords = { image: img, words: (await engine.recognize(img, { mode: 'sparse' })).words };
-  }
-  return imageWords.words;
-};
-
-const blockOptions = () => ({
-  rosterNames: rosterNames.value, days: daysInMonth.value, blockRatio: format.value.blockRatio ?? 2.9,
-  subRows: format.value.subRows ?? 1, dutyCodes: vocabulary().dutyOnly
-});
-
-// Getippt auf Namen oder Zeile: ganzen Block über die volle Tabellenbreite setzen (Grenzen aus der Namensspalte)
-const selectRowAt = async (point: Quad[number]) => {
-  if (!image.value || busy.value) return;
-  busy.value = true; busyText.value = 'Zeile wird ausgerichtet …'; progress.value = null;
-  try {
-    const img = image.value;
-    const engine = await getBrowserEngine();
-    const found = await locateBlockAt(img, engine, point, blockOptions(), await wordsOf(img));
-    if (found) {
-      corners.value = found;
-      regionMessage.value = 'Zeile übernommen. Falsche Person? Tippe auf die richtige oder nutze „Person darüber/darunter“.';
-    } else {
-      regionMessage.value = 'Die Zeile konnte hier nicht ausgerichtet werden (Tageszahlen nicht lesbar?). Bitte erneut tippen oder die Ecken selbst setzen.';
-    }
-  } catch (error) {
-    console.error(error);
-    regionMessage.value = 'Das Ausrichten ist fehlgeschlagen. Bitte die Ecken selbst setzen.';
-  } finally {
-    busy.value = false;
-  }
-};
-
-// Block um eine Person nach oben oder unten verschieben: Mitte des Blocks um eine Blockhöhe versetzt antippen
-const movePerson = async (direction: -1 | 1) => {
-  const [tl, tr, br, bl] = corners.value;
-  const height = ((bl[1] - tl[1]) + (br[1] - tr[1])) / 2;
-  const center: Quad[number] = [(tl[0] + tr[0] + br[0] + bl[0]) / 4, (tl[1] + tr[1] + br[1] + bl[1]) / 4 + direction * height];
-  await selectRowAt(center);
-};
-
-const reset = () => { image.value = null; step.value = 'source'; proposals.value = []; plan.value = null; };
-
-// ---------- Erkennung ----------
+// ---------- KI-Erkennung ----------
 const proposals = ref<DayProposal[]>([]);
 const plan = ref<ImportPlan | null>(null);
 const applyRemovals = ref(true);
-// Raster in vielen Spalten nicht eindeutig (stark gewölbtes Blatt): Hinweis auf ein neues Foto
-const warpedPaper = ref(false);
-
-// Seitenverhältnis des bestätigten Blocks für die nächste automatische Suche merken (nach überzeugender Erkennung)
-const learnBlockRatio = async () => {
-  const learned = learnedBlockRatio(corners.value, daysInMonth.value, format.value);
-  const saved = (await getImportTemplates()).map(t => ({ ...t, lastUsed: false }));
-  const entry = { ...format.value, blockRatio: learned ?? format.value.blockRatio, lastUsed: true };
-  await saveImportTemplates([...saved.filter(t => t.id !== entry.id), entry]);
-  formats.value = mergeFormats([...saved.filter(t => t.id !== entry.id), entry]);
-};
-
-// Alle einzelnen Kürzel aus den Vorlagen (auch Teile von Kombinationen) als bekannter Wortschatz
-const vocabulary = () => {
-  const duty = new Set<string>(ignoreCodes.value), absence = new Set<string>(), dutyOnly = new Set<string>();
-  for (const t of templates.value) for (const c of t.codes ?? []) {
-    const p = parseShiftCode(c);
-    if (!p) continue;
-    const parts = p.type === 'single' ? [p.code] : [p.first, p.second];
-    for (const part of parts) { duty.add(part); (t.kind === 'absence' ? absence : dutyOnly).add(part); }
-  }
-  // dutyOnly: nur Dienstkürzel, für die Nachprüfung der Blocksuche (Abwesenheiten zählen dort nicht)
-  return { duty: [...duty], absence: [...absence], dutyOnly: [...dutyOnly] };
-};
 
 const runRecognition = async () => {
   if (!image.value) return;
-  busy.value = true; progress.value = 0; busyText.value = 'Dienstplan wird erkannt …';
+  busy.value = true;
+  busyText.value = 'Streifen wird per KI ausgewertet …';
   try {
-    const f = format.value;
-    const engine = await getBrowserEngine();
-    // Nachbarblöcke dienen nur als zusätzliche Beispiele, übernommen wird nur der eigene Block
-    const person = await recognizeOwnBlock(image.value, corners.value, daysInMonth.value,
-      { subRows: f.subRows ?? 1, dutyRow: f.dutyRow ?? 0, absenceRow: f.absenceRow, standbyRow: f.standbyRow },
-      vocabulary(), engine, { onProgress: (done, total) => { progress.value = done / total; } });
-    warpedPaper.value = (person.unreliableShare ?? 0) >= 0.2;
-    // Seitenverhältnis nur aus einem überzeugenden Ergebnis lernen: falsch gesetzte Ecken würden sonst
-    // die nächste automatische Suche verderben
-    const sureShare = person.duty.filter(c => !c.uncertain).length / person.duty.length;
-    if (!warpedPaper.value && sureShare >= 0.5) await learnBlockRatio();
-    // Lieber ein neues Foto als eine schlechte Erkennung: bei stark gewölbtem Blatt zuerst darum bitten
-    if (warpedPaper.value && !(await askForBetterPhoto())) { reset(); return; }
-    const days: DayReading[] = person.duty.map((duty, d) => ({ duty, absence: person.absence?.[d], standby: person.standby?.[d] }));
-    proposals.value = resolveShifts(days, { templates: templates.value, ignoreCodes: ignoreCodes.value, year: year.value, month: month.value });
+    const source = rasterToCanvas(image.value);
+    const strip = exportStripJpeg(source, crop.value, angle.value);
+    const days = await recognizeScheduleStrip(strip, {
+      year: selectedYear.value,
+      month: selectedMonth.value,
+      templates: templates.value,
+      ignoreCodes: ignoreCodes.value
+    });
+    proposals.value = resolveShifts(days, {
+      templates: templates.value,
+      ignoreCodes: ignoreCodes.value,
+      year: selectedYear.value,
+      month: selectedMonth.value
+    });
     await refreshPlan();
     step.value = 'confirm';
   } catch (error) {
     console.error(error);
-    await toast('Die Erkennung ist fehlgeschlagen. Bitte erneut versuchen.', 'danger');
+    const message = error instanceof AiRecognitionError ? error.message : 'Die KI-Erkennung ist fehlgeschlagen. Bitte erneut versuchen.';
+    await toast(message, 'danger');
   } finally {
     busy.value = false;
   }
-};
-
-// Liefert true, wenn der Nutzer trotzdem mit diesem Bild weitermachen möchte
-const askForBetterPhoto = async (): Promise<boolean> => {
-  busy.value = false;
-  const alert = await alertController.create({
-    header: 'Bitte ein besseres Foto',
-    message: 'Das Blatt scheint stark gewölbt oder geknickt. Viele Tage lassen sich so nicht sicher lesen. '
-      + 'Lege das Blatt glatt auf den Tisch und fotografiere es gerade von oben, oder nutze den Dokumentenmodus deiner Kamera.',
-    buttons: [
-      { text: 'Trotzdem prüfen', role: 'cancel' },
-      { text: 'Neues Foto', role: 'confirm' }
-    ]
-  });
-  await alert.present();
-  return (await alert.onDidDismiss()).role !== 'confirm';
 };
 
 const refreshPlan = async () => {
@@ -533,6 +400,8 @@ const chipStyle = (item: ProposalItem) => {
   return color ? { borderColor: color, backgroundColor: item.kind === 'absence' ? 'transparent' : `${color}22` } : {};
 };
 const dayIsUncertain = (day: DayProposal) => day.uncertainEmpty || day.items.some(i => i.status === 'uncertain' || i.status === 'unknown');
+const reviewNotesOf = (day: DayProposal) =>
+  [...new Set(day.items.filter(i => i.status !== 'ok' && i.status !== 'skipped' && i.review).map(i => i.review!))];
 // Kürzel ohne Vorlage: unbekannt oder bewusst übersprungen
 const isUnassigned = (item: ProposalItem) => item.status === 'unknown' || item.status === 'skipped';
 const conflictsOf = (date: string): PlannedShift[] => plan.value?.planned.filter(p => p.shift.date === date && p.manualConflicts.length) ?? [];
@@ -620,7 +489,8 @@ const save = async () => {
     await alert.present();
     if ((await alert.onDidDismiss()).role !== 'confirm') return;
   }
-  busy.value = true; busyText.value = 'Wird gespeichert …'; progress.value = null;
+  busy.value = true;
+  busyText.value = 'Wird gespeichert …';
   try {
     const current = plan.value;
     await db.transaction('rw', db.shifts, async () => {
@@ -736,33 +606,24 @@ const save = async () => {
   font-size: 0.85rem;
 }
 
+.hint.inline-hint {
+  margin: 0 0 12px;
+}
+
 .hint.warning {
   color: var(--ion-color-warning-shade);
 }
 
-.region-step .step-text {
-  margin-top: 12px;
+.crop-header .step-text {
+  margin: 12px 0 8px;
 }
 
-.person-row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.person-row ion-button {
-  flex: 1;
-}
-
-.rotate-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.privacy-note {
+  display: block;
   margin-bottom: 12px;
-}
-
-.mirror {
-  transform: scaleX(-1);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ion-color-step-600, #666666);
 }
 
 .busy p {
@@ -837,6 +698,22 @@ const save = async () => {
 
 .uncertain-row {
   --background: rgba(255, 196, 9, 0.08);
+}
+
+.review-note {
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--ion-color-warning-shade);
+}
+
+.review-modal-note {
+  margin: 4px 0 12px;
+  font-size: 0.88rem;
+  color: var(--ion-color-warning-shade);
+}
+
+.removals-row {
+  margin-top: 12px;
 }
 
 .conflict {

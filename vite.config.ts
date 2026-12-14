@@ -17,14 +17,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         // auch licenses.json vorab laden, damit die Lizenzseite offline funktioniert
-        globPatterns: ['**/*.{js,wasm,css,html,json}'],
-        // Texterkennung (mehrere MB) nicht vorab laden, sondern beim ersten Einsatz cachen
-        globIgnores: ['**/tesseract/**'],
-        runtimeCaching: [{
-          urlPattern: ({ url }) => url.pathname.includes('/tesseract/'),
-          handler: 'CacheFirst',
-          options: { cacheName: 'tesseract-assets', expiration: { maxEntries: 10 } }
-        }]
+        globPatterns: ['**/*.{js,wasm,css,html,json}']
       },
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {

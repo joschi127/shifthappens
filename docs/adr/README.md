@@ -4,7 +4,7 @@ Format und Regeln: siehe [Guidelines](../guidelines.md#anforderungen--architektu
 
 | Nr. | Entscheidung | Status |
 |---|---|---|
-| [0001](0001-texterkennung-lokal-vor-cloud.md) | Texterkennung beim Dienstplan-Import zuerst lokal, Cloud nur als Rückfall | Angenommen, Nachtrag mit Simulation |
+| [0001](0001-texterkennung-lokal-vor-cloud.md) | Texterkennung beim Dienstplan-Import zuerst lokal, Cloud nur als Rückfall | Ersetzt durch [0016](0016-ki-erkennung-ueber-firebase-ai-logic.md) |
 | [0002](0002-schichtkuerzel-an-schicht-vorlage.md) | Schichtkürzel werden an der Schicht-Vorlage gespeichert | Angenommen |
 | [0003](0003-import-einstellungen-in-dexie-mit-sync.md) | Import-Einstellungen in Dexie, mit Backup und Drive-Sync | Angenommen |
 | [0004](0004-tech-stack-vue-ionic-vite-pwa.md) | Tech-Stack Vue 3, Ionic, Vite und PWA | Angenommen (nachträglich) |
@@ -19,3 +19,4 @@ Format und Regeln: siehe [Guidelines](../guidelines.md#anforderungen--architektu
 | [0013](0013-kombinierte-schichtkuerzel-ueber-zwei-tage.md) | Kombinierte Schichtkürzel über zwei Tage | Angenommen, ergänzt 0002 |
 | [0014](0014-herkunft-und-pruefhinweis-an-schichten.md) | Herkunft, Änderungsverlauf und Prüfhinweis an Schichten; erneuter Import überschreibt | Angenommen |
 | [0015](0015-open-source-lizenzen-beim-build-erzeugen.md) | Open-Source-Lizenzen beim Build erzeugen und in der App anzeigen | Angenommen |
+| [0016](0016-ki-erkennung-ueber-firebase-ai-logic.md) | KI-gestützte Dienstplan-Erkennung über Firebase AI Logic statt lokaler OCR | Angenommen, ersetzt 0001 |

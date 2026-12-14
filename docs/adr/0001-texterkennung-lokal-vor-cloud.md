@@ -1,6 +1,6 @@
 # 0001: Texterkennung beim Dienstplan-Import zuerst lokal, Cloud nur als Rückfall
 
-- **Status:** Angenommen. Vier Nachträge vom 18.10.2026 mit Ergebnissen der Simulation (unten).
+- **Status:** Ersetzt durch [ADR 0016](0016-ki-erkennung-ueber-firebase-ai-logic.md) (14.12.2026). Zuvor angenommen; vier Nachträge vom 18.10.2026 mit Ergebnissen der Simulation (unten).
 - **Datum:** 18.10.2026
 - **Feature:** [Dienstplan-Import](../prd/dienstplan-import.md)
 
