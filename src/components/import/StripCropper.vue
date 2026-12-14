@@ -103,7 +103,7 @@
     <div class="preview-card">
       <div class="preview-header">
         <span class="preview-title">Ausschnitt für die Erkennung</span>
-        <span class="preview-hint">Name &amp; Kollegen abgeschnitten?</span>
+        <span class="preview-hint">Nur deine Zeile? (Links optional Name kürzbar)</span>
       </div>
       <div class="preview-frame">
         <canvas ref="previewCanvas" class="preview-canvas"></canvas>
@@ -482,18 +482,28 @@ const onPointerUp = (event: PointerEvent) => {
 .edge-handle.right {
   top: 50%;
   transform: translateY(-50%);
-  width: 36px;
+  width: 30px;
   height: 54px;
   cursor: ew-resize;
 }
 
-.edge-handle.left { left: -18px; }
-.edge-handle.right { right: -18px; }
+/* Griffe an den Seitenkanten innen bündig halten, damit sie bei voller Blattbreite (0 % / 100 %) nie abgeschnitten werden */
+.edge-handle.left {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 2px;
+}
+
+.edge-handle.right {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 2px;
+}
 
 .edge-handle.left span,
 .edge-handle.right span {
-  width: 8px;
-  height: 34px;
+  width: 7px;
+  height: 32px;
 }
 
 .toolbar {

@@ -1,10 +1,10 @@
 # PRD: Dienstplan-Import per Foto
 
-Ziel: Der Nutzer fotografiert einen Dienstplan oder lädt ein Bild hoch (JPG, PNG), schneidet den **Streifen seiner eigenen Zeile** (ohne Namen und ohne Kollegen) zu und lässt ihn von einem KI-Modell in der Cloud auswerten. Die App schlägt daraus die Schichten des gewählten Monats vor und trägt sie nach Bestätigung ein.
+Ziel: Der Nutzer fotografiert einen Dienstplan oder lädt ein Bild hoch (JPG, PNG), markiert seine **eigene Zeile** (standardmäßig über die volle Blattbreite – nur vertikal ausrichten, horizontal kein genaues Zielen nötig) und lässt diesen Streifen von einem KI-Modell in der Cloud auswerten. Die App schlägt daraus die Schichten des gewählten Monats vor und trägt sie nach Bestätigung ein.
 
 ## Grundsätze
 
-- **Datenschutz durch Zuschnitt:** Nur der vom Nutzer zugeschnittene Bildstreifen mit den eigenen Einträgen verlässt das Gerät – ohne Namensspalte, ohne Zeilen von Kollegen und ohne EXIF-Metadaten. Vor dem Absenden sieht der Nutzer exakt diesen Streifen als Vorschau.
+- **Datenschutz durch Zuschnitt:** Nur der vom Nutzer gewählte Zeilenstreifen verlässt das Gerät – ohne Zeilen von Kollegen und ohne EXIF-Metadaten. Für einfache Smartphone-Bedienung darf der Streifen links und rechts bis zum Blattrand reichen (eigene Namensspalte und Summenspalten ignoriert das Modell); wer seinen eigenen Namen nicht mitsenden möchte, kann die linke Kante optional nach rechts ziehen. Vor dem Absenden sieht der Nutzer exakt diesen Streifen als Vorschau.
 - **Das Foto bleibt flüchtig:** Originalfoto und Streifen liegen nur im Arbeitsspeicher, nie in IndexedDB, im Export oder im Drive-Sync. Nur bestätigte Schichten werden gespeichert.
 - **Kein eigenes Backend, keine Geheimnisse in der App:** Die KI-Anbindung läuft über **Firebase AI Logic** (Vertex AI / Agent Platform in einer EU-Region) mit **Firebase App Check** (reCAPTCHA Enterprise), siehe [ADR 0016](../adr/0016-ki-erkennung-ueber-firebase-ai-logic.md).
 - **Offline First für die Kern-App:** Alle Kernfunktionen (Kalender, Vorlagen, manuelle Eingabe) bleiben offline nutzbar. Nur die automatische Foto-Erkennung benötigt eine Internetverbindung und weist offline klar darauf hin.
@@ -48,13 +48,13 @@ Fünf Dummy-Dienstpläne mit erwarteten Werten liegen in [`docs/beispiele/dienst
    - **Normalisieren:** Das Bild wird über das Canvas neu gezeichnet. Dadurch wird die EXIF-Drehung angewendet, alle Metadaten (z. B. GPS) werden entfernt und sehr große Fotos verkleinert.
    - **HEIC:** Wird gelesen, wenn der Browser es unterstützt, sonst klarer Hinweis.
    - **PDF:** Noch im Ideen-Backlog; bis dahin Hinweis, einen Screenshot zu verwenden.
-2. **Eigenen Streifen zuschneiden (wie in einer Foto-App)**
+2. **Eigene Zeile als Streifen wählen (vereinfachte Smartphone-Bedienung)**
+   - **Volle Blattbreite als Standard:** Der Zuschnitt startet von ganz links bis ganz rechts (`left = 0`, `right = 1`). Der Nutzer muss am kleinen Smartphone-Bildschirm praktisch nur noch **vertikal** seine eigene Zeile treffen – kein fummeliges Zielen auf die exakte linke/rechte Spaltengrenze. Blattrand, eigene Namensspalte, Mitarbeiter-Kürzelspalte (`Kz.`), Unterzeilen-Spalte (`D/S/B/A/E`) und rechte Summenspalten werden von der KI ignoriert.
    - **Drehen (90°):** Schnelle Knöpfe zum Aufrichten von Hochkant-Fotos.
    - **Geraderichten (−10° bis +10°):** Schieberegler mit waagerechten Hilfslinien, um leicht schräg fotografierte Blätter gerade zu legen, damit keine Nachbarzeilen in den Ausschnitt rutschen.
    - **Zoomen & Schwenken:** Zwei-Finger-Zoom (und +/−-Knöpfe) zum komfortablen Arbeiten auf kleinen Smartphone-Displays.
-   - **4 Kanten-Griffe (oben, unten, links, rechts) + Band verschieben:** Der Nutzer rahmt seine eigene Zeile ein und zieht die linke Kante rechts am eigenen Namen vorbei, sodass der Name verschwindet.
-   - **Optionales Antippen einer Zeile (ohne OCR):** Tippt der Nutzer außerhalb des Rahmens auf seine Zeile, springt der Zuschnitt-Streifen direkt auf diese Höhe (mit sanftem Einrasten auf kräftige waagerechte Linien, falls vorhanden). Alle Kanten bleiben danach frei verschiebbar.
-   - **Datenschutz-Vorschau:** Vor dem Klick auf „Streifen erkennen“ zeigt die App exakt das ausgeschnittene Streifenbild (ohne Namen, ohne Kollegen), das an das KI-Modell gesendet wird.
+   - **Zeile antippen (Standard An, ohne OCR) + Kanten nachziehen:** Ein Tipp auf die eigene Zeile schiebt den Streifen direkt auf diese Höhe und rastet auf die Grenzen der Namensspalte ein. Oben und unten lassen sich danach frei nachjustieren; links/rechts können optional hereingezogen werden (z. B. um den eigenen Namen wegzuschneiden).
+   - **Datenschutz-Vorschau:** Vor dem Klick auf „Streifen erkennen“ zeigt die App exakt das ausgeschnittene Streifenbild, das an das KI-Modell gesendet wird.
 3. **KI-Erkennung über Firebase AI Logic**
    - Firebase, Vertex AI Backend (EU-Region) und App Check (reCAPTCHA Enterprise) werden erst beim Start der Erkennung geladen.
    - Übertragen wird ausschließlich der zugeschnittene JPEG-Streifen (max. ~1800 px breit, ohne EXIF) zusammen mit einem strukturierten Prompt:
@@ -103,8 +103,8 @@ Zwischen Oktober und Dezember 2026 wurde eine rein lokale Erkennung mit `tessera
 3. ✅ **Architekturwechsel (ADR 0016) & Rückbau der lokalen OCR:** `tesseract.js`, Sprachdaten, alte OCR-Module und PoC-Skripte entfernt.
 4. ✅ **Neuer Streifen-Zuschnitt (`StripCropper.vue`, `stripCrop.ts`):** Foto-App-Zuschnitt mit 4 Kanten, Zoom/Pan, 90°-Drehung, Geraderichten, optionalem Antippen der Zeile ohne OCR und Datenschutz-Vorschau.
 5. ✅ **Firebase AI Logic & Gemini-Anbindung (`aiRecognizer.ts`, `aiPrompt.ts`):** `firebase/ai` (`AgentPlatformBackend` EU) + `firebase/app-check` (reCAPTCHA Enterprise), Prompt mit Wochenend-/Kürzel-Kontext, `responseSchema`, Integration in `ScheduleImportView.vue` (Monat & Jahr, Standard: Folgemonat).
-6. ✅ **Eigenständiger Praxistest & Prompt-Optimierung (14.12.2026):** Live-Benchmark im Headless-Browser gegen Firebase AI Logic (`AgentPlatformBackend('eu')`, `gemini-3.8-flash`, `ThinkingLevel.LOW`, App Check Debug-Token) über 10 realistisch zugeschnittene Streifen (Varianten 1, 4, 5 inkl. gewölbtem Hochformat & SW-Dokumentmodus sowie zwei Zeilen aus `local/dienstplaene/`):
-   - **Ergebnis:** 9 von 10 Streifen zu **100 %** korrekt (inkl. beider Zeilen des echten Plans: 60/60 D, 60/60 S, 60/60 B), gesamt **287/298 D (96,3 %)**, **238/238 S (100 %)**, **236/238 B (99,2 %)**, **Handschrift 2/2 (100 %)**, 0 Kürzel-Lesefehler; einziger Restfall war ein +1-Versatz an einem weißen Papierfalz in Variante 4. Antwortzeit im Schnitt ~12 s.
+6. ✅ **Eigenständiger Praxistest & Prompt-Optimierung (14.12.2026):** Live-Benchmark im Headless-Browser gegen Firebase AI Logic (`AgentPlatformBackend('eu')`, `gemini-3.8-flash`, `ThinkingLevel.LOW`, App Check Debug-Token) über 10 realistisch zugeschnittene Streifen – sowohl eng zugeschnitten als auch in **voller Blattbreite (`left = 0`, `right = 1` inkl. Blattrand, Namensspalte, `Kz.`-Spalte, `D/S/B/A/E` und Summenspalten)** (Varianten 1, 4, 5 inkl. gewölbtem Hochformat & SW-Dokumentmodus sowie zwei Zeilen aus `local/dienstplaene/`):
+   - **Ergebnis (volle Blattbreite):** 9 von 10 Streifen zu **100 %** korrekt (inkl. beider Zeilen des echten Plans: 60/60 D, 60/60 S, 60/60 B), gesamt **287/298 D (96,3 %)**, **238/238 S (100 %)**, **236/238 B (99,2 %)**, **Handschrift 2/2 (100 %)**, 0 Kürzel-Lesefehler; einziger Restfall war ein +1-Versatz an einem weißen Papierfalz in Variante 4.
    - **Modellvergleich:** `gemini-3.5-flash-lite` war schneller (~4 s), versetzte aber `B11` systematisch um ±1 Tag und übersah auf dem gewölbten Hochformatfoto 2 Dienste → Standard bleibt `gemini-3.8-flash`.
-   - **Prompt-Optimierung:** Visueller Wochen-Rhythmus (Werktags- vs. Wochenend-Blöcke), Randanschnitt-Regel und doppelseitige Gegenprüfung (links Tag 1, rechts Tag N + letztes Wochenende) behoben die anfänglichen Spaltenversätze bei Variante 1 und dem gewölbten Hochformatfoto.
+   - **Prompt-Optimierung:** Visueller Wochen-Rhythmus (Werktags- vs. Wochenend-Blöcke), explizites Ignorieren von Blattrand/Name/`Kz.`/`D-S-B-A-E` links und Summenspalten rechts, doppelseitige Gegenprüfung (links Tag 1, rechts Tag N + letztes Wochenende) sowie vertikaler Spalten-Anker für die Bereitschaftszeile (`B11`).
 7. ✅ **Doku (Einrichtung):** README (Firebase/App Check/GitHub Actions) und Changelog aktualisiert; ausführlicher Datenschutzhinweis folgt bei Bedarf vor Release.

@@ -13,8 +13,8 @@
       <!-- Schritt 1: Monat, Jahr & Bild wählen -->
       <div v-if="step === 'source'" class="ion-padding">
         <p class="intro">
-          Fotografiere deinen Dienstplan oder wähle ein Bild aus. Im nächsten Schritt schneidest du nur deine
-          eigene Zeile ohne Namen zu – erst danach wird dieser anonyme Streifen zur Auswertung an Google Gemini (EU)
+          Fotografiere deinen Dienstplan oder wähle ein Bild aus. Im nächsten Schritt markierst du einfach deine
+          eigene Zeile – nur dieser Streifen (ohne Kollegen) wird zur Auswertung an Google Gemini (EU)
           gesendet. Das Foto wird nicht gespeichert.
         </p>
 
@@ -92,7 +92,8 @@
       <div v-else-if="step === 'crop' && image" class="crop-step">
         <div class="ion-padding-horizontal crop-header">
           <p class="step-text">
-            <strong>{{ monthLabel }}</strong> ({{ daysInMonth }} Tage) – schneide deine eigene Zeile ohne deinen Namen zu.
+            <strong>{{ monthLabel }}</strong> ({{ daysInMonth }} Tage) – tippe auf deine Zeile oder ziehe oben und unten passend.
+            Links und rechts darf der Streifen bis zum Blattrand gehen.
             <span v-if="image.height > image.width">
               Das Foto liegt hochkant: drehe es zuerst waagerecht.
             </span>
@@ -108,7 +109,7 @@
 
         <div class="ion-padding">
           <ion-note class="privacy-note">
-            Datenschutz: Nur der oben gezeigte Bildstreifen (ohne Namen, Kollegen und EXIF-Daten) wird zur Erkennung an Google Gemini (EU) gesendet.
+            Datenschutz: Nur der oben gezeigte Streifen deiner eigenen Zeile (ohne Kollegen und ohne EXIF-Daten) wird zur Erkennung an Google Gemini (EU) gesendet. Optional kannst du links deinen Namen wegschneiden.
           </ion-note>
           <ion-note v-if="!isOnline" class="hint warning inline-hint">
             Keine Internetverbindung – bitte verbinde dich, um den Streifen auswerten zu lassen.

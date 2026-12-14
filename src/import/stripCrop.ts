@@ -22,12 +22,12 @@ export interface ExportedStrip {
 export const MIN_CROP_WIDTH = 0.1;
 export const MIN_CROP_HEIGHT = 0.03;
 
-// Start-Zuschnitt: waagerechter Streifen in der Mitte, links bleibt Platz für die Namensspalte
+// Start-Zuschnitt: waagerechter Streifen über die volle Blattbreite (links/rechts optional kürzbar)
 export const DEFAULT_CROP: CropBox = {
   top: 0.36,
   bottom: 0.50,
-  left: 0.14,
-  right: 0.96
+  left: 0,
+  right: 1
 };
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -159,7 +159,7 @@ export function renderStripCanvas(
   source: HTMLCanvasElement,
   crop: CropBox,
   angleDeg = 0,
-  maxWidth = 1800
+  maxWidth = 2200
 ): HTMLCanvasElement {
   const c = clampCrop(crop);
   const w = source.width;
@@ -194,12 +194,12 @@ export function renderStripCanvas(
   return out;
 }
 
-/** Exportiert den zugeschnittenen Streifen als anonymes JPEG (ohne EXIF) inkl. Base64 für die KI. */
+/** Exportiert den zugeschnittenen Streifen als JPEG (ohne EXIF) inkl. Base64 für die KI. */
 export function exportStripJpeg(
   source: HTMLCanvasElement,
   crop: CropBox,
   angleDeg = 0,
-  maxWidth = 1800,
+  maxWidth = 2200,
   quality = 0.88
 ): ExportedStrip {
   const canvas = renderStripCanvas(source, crop, angleDeg, maxWidth);
