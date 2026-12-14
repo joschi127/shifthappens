@@ -70,6 +70,43 @@ const sameMainTimes = (t: ShiftType, start?: string, end?: string) =>
 const sameSplitTimes = (t: ShiftType, start?: string, end?: string) =>
   Boolean(t.isSplitShift && start && end && t.splitStartTime === start && t.splitEndTime === end);
 
+/**
+ * Prüft, ob ein kurzes Basis-Kürzel an der Vorlage (z. B. "F", "N", "S") zu einem Plan-Kürzel passt:
+ * - Mit Ziffern dahinter immer (z. B. "F" → "F01", "F02", "N" → "N08")
+ * - Mit Buchstaben dahinter (z. B. "F" → "FXX") nur, wenn allowAlphaSuffix = true (z. B. durch passende Uhrzeit bestätigt),
+ *   damit Abwesenheiten wie "FB" (Fortbildung) ohne eigene Vorlage nicht fälschlich als Frühdienst "F" gebucht werden.
+ */
+function matchesShortCode(templateCode: string, planCode: string, allowAlphaSuffix = false): boolean {
+  const tpl = templateCode.trim().toUpperCase();
+  const plan = planCode.trim().toUpperCase();
+  if (!tpl || !plan) return false;
+  if (tpl === plan) return true;
+  if (!/^[A-ZÄÖÜ]+$/.test(tpl) || !plan.startsWith(tpl)) return false;
+  const rest = plan.slice(tpl.length);
+  if (!rest) return false;
+  return allowAlphaSuffix ? true : /^\d/.test(rest);
+}
+
+/** Findet das am besten passende Vorlagen-Kürzel: erst exakt, sonst längstes passendes kurzes Basis-Kürzel (eindeutig). */
+function findCodeMatch(
+  singles: { code: string; type: ShiftType }[],
+  planCode: string,
+  allowAlphaSuffix = false
+): { code: string; type: ShiftType; viaShortPrefix: boolean } | undefined {
+  const exact = singles.find(s => sameEntry(s.code, planCode));
+  if (exact) return { ...exact, viaShortPrefix: false };
+  const prefixHits = singles
+    .filter(s => matchesShortCode(s.code, planCode, allowAlphaSuffix))
+    .sort((a, b) => b.code.length - a.code.length);
+  if (!prefixHits.length) return undefined;
+  const bestLen = prefixHits[0].code.length;
+  const top = prefixHits.filter(h => h.code.length === bestLen);
+  const uniqueTypes = new Set(top.map(h => h.type.id));
+  return uniqueTypes.size === 1 ? { ...top[0], viaShortPrefix: true } : undefined;
+}
+
+const templateHasCodes = (t: ShiftType) => (t.codes ?? []).some(c => c.trim().length > 0);
+
 export function resolveShifts(days: DayReading[], options: ResolveOptions): DayProposal[] {
   const { templates, ignoreCodes, year, month } = options;
   const shiftTypes = templates.filter(t => t.kind !== 'absence');
@@ -116,10 +153,14 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
     if (next) {
       const nextRead = readValue(next.duty);
       const nextHasTimes = Boolean(next.startTime && next.endTime);
-      const codeCombo = (!ignored && nextRead.code && !isIgnored(nextRead.code))
-        ? combos.find(c => sameEntry(c.first, code) && sameEntry(c.second, nextRead.code)
-          && (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw)))))
+      const comboMatch = (allowAlpha: boolean) => (!ignored && nextRead.code && !isIgnored(nextRead.code))
+        ? combos.find(c =>
+            matchesShortCode(c.first, code, allowAlpha) &&
+            matchesShortCode(c.second, nextRead.code, allowAlpha) &&
+            (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw))))
+          )
         : undefined;
+      const codeCombo = comboMatch(false);
 
       const timeCombos = (hasTimes && nextHasTimes)
         ? shiftTypes.filter(t => sameMainTimes(t, day.startTime, day.endTime) && sameSplitTimes(t, next.startTime, next.endTime))
@@ -131,13 +172,16 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
         : (codeCombo && timeCombos.some(t => t.id === codeCombo.type.id) ? codeCombo.type : undefined);
 
       if (matchedTimeCombo) {
-        const agreedWithCode = codeCombo?.type.id === matchedTimeCombo.id;
-        const anyUncertain = uncertain || nextRead.uncertain || !agreedWithCode;
-        const labelCode = agreedWithCode
+        // Bei passender Uhrzeit gilt auch ein kurzes Basis-Kürzel mit Buchstaben-Suffix (z. B. N + B11 + F für N01 + B11 + FXX)
+        const agreedWithCode = codeCombo?.type.id === matchedTimeCombo.id || comboMatch(true)?.type.id === matchedTimeCombo.id;
+        // Wenn die eindeutig über Uhrzeiten erkannte Vorlage gar keine Kürzel gepflegt hat, direkt ohne ?! übernehmen
+        const noCodesNeeded = !templateHasCodes(matchedTimeCombo) && !codeCombo;
+        const anyUncertain = uncertain || nextRead.uncertain || (!agreedWithCode && !noCodesNeeded);
+        const labelCode = agreedWithCode && codeCombo
           ? [codeCombo.first, codeCombo.standby, codeCombo.second].filter(Boolean).join(' + ')
           : [code, day.standby?.raw, nextRead.code].filter(Boolean).join(' + ') || matchedTimeCombo.name;
         const comboReview = review || nextRead.review || (
-          agreedWithCode
+          agreedWithCode || noCodesNeeded
             ? 'Unsicher erkannt – bitte prüfen'
             : `Über Uhrzeiten zugeordnet (Kürzel „${labelCode}“) – bitte prüfen`
         );
@@ -194,23 +238,28 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       const startTime = day.startTime!;
       const endTime = day.endTime!;
       const timeMatches = shiftTypes.filter(t => sameMainTimes(t, startTime, endTime));
-      const exactByCode = !ignored ? shiftSingles.find(s => sameEntry(s.code, code))?.type : undefined;
+      const matchedByCodeStrict = !ignored ? findCodeMatch(shiftSingles, code, false)?.type : undefined;
+      const matchedByCodeWithAlpha = !ignored ? findCodeMatch(shiftSingles, code, true)?.type : undefined;
 
       if (timeMatches.length === 1) {
         const byTime = timeMatches[0];
-        const codeMatchesSame = exactByCode?.id === byTime.id;
-        if (codeMatchesSame) {
+        // Passt das Kürzel (exakt oder kurzes Basis-Kürzel wie "F" → "F01"/"FXX") zur selben Vorlage?
+        const codeMatchesSame = matchedByCodeWithAlpha?.id === byTime.id;
+        // Hat die Vorlage selbst gar keine Kürzel gepflegt (und das Kürzel gehört zu keiner anderen Vorlage), direkt ohne ?! übernehmen
+        const noCodesOnTemplate = !templateHasCodes(byTime) && !matchedByCodeStrict;
+
+        if (codeMatchesSame || noCodesOnTemplate) {
           result[d].items.push({
             kind: 'duty',
-            code,
+            code: !ignored ? code : `${startTime}–${endTime}`,
             shiftTypeId: byTime.id,
             status: uncertain ? 'uncertain' : 'ok',
             planStartTime: startTime,
             planEndTime: endTime,
             ...(uncertain ? { review: review || 'Unsicher erkannt – bitte prüfen' } : {})
           });
-        } else if (exactByCode) {
-          // Bekanntes Kürzel, aber andere Uhrzeiten im Plan → Uhrzeiten-Vorlage gewinnt (Prio 1) mit Prüfhinweis
+        } else if (matchedByCodeStrict) {
+          // Bekanntes Kürzel einer anderen Vorlage, aber andere Uhrzeiten im Plan → Uhrzeiten-Vorlage gewinnt (Prio 1) mit ?!
           result[d].items.push({
             kind: 'duty',
             code,
@@ -221,7 +270,7 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
             review: review || `Abweichende Uhrzeiten bei „${code}“ (${startTime}–${endTime}) – über Uhrzeiten zugeordnet`
           });
         } else {
-          // Unbekanntes oder fehlendes Kürzel (z. B. FXX) → eindeutig über Uhrzeiten zugeordnet
+          // Vorlage hat andere Kürzel gepflegt, Plan-Kürzel unbekannt (z. B. X99) → eindeutig über Uhrzeiten zugeordnet mit ?!
           const displayCode = !ignored ? code : `${startTime}–${endTime}`;
           result[d].items.push({
             kind: 'duty',
@@ -239,8 +288,8 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       }
 
       if (timeMatches.length > 1) {
-        // Mehrere Vorlagen mit denselben Uhrzeiten → Kürzel löst Gleichstand auf (Prio 2)
-        const tieBreak = !ignored ? timeMatches.find(t => exactByCode?.id === t.id) : undefined;
+        // Mehrere Vorlagen mit denselben Uhrzeiten → Kürzel löst Gleichstand auf (Prio 2, inkl. kurzes Basis-Kürzel wie "F")
+        const tieBreak = !ignored ? timeMatches.find(t => matchedByCodeWithAlpha?.id === t.id) : undefined;
         if (tieBreak) {
           result[d].items.push({
             kind: 'duty',
@@ -266,20 +315,20 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       }
 
       // Keine Vorlage passt exakt zu den Uhrzeiten (z. B. Ausnahme-F01 mit 08:00–16:00) → Rückfall auf Kürzel (Prio 2)
-      if (exactByCode) {
+      if (matchedByCodeStrict) {
         result[d].items.push({
           kind: 'duty',
           code,
-          shiftTypeId: exactByCode.id,
+          shiftTypeId: matchedByCodeStrict.id,
           status: 'uncertain',
           planStartTime: startTime,
           planEndTime: endTime,
-          review: review || `Plan nennt ${startTime}–${endTime} (Vorlage: ${exactByCode.startTime}–${exactByCode.endTime}) – bitte prüfen`
+          review: review || `Plan nennt ${startTime}–${endTime} (Vorlage: ${matchedByCodeStrict.startTime}–${matchedByCodeStrict.endTime}) – bitte prüfen`
         });
         continue;
       }
 
-      // Weder Uhrzeit noch exaktes Kürzel passt → Präfix-Rückfall oder unbekannt mit Plan-Zeiten
+      // Weder Uhrzeit noch Kürzel passt → Präfix-Rückfall oder unbekannt mit Plan-Zeiten
       if (!ignored) {
         const item = itemForCode('duty', code, uncertain, shiftSingles, shiftTypes, byPrefix, review);
         result[d].items.push({ ...item, planStartTime: startTime, planEndTime: endTime });
@@ -308,10 +357,10 @@ function itemForCode(kind: 'duty' | 'absence', code: string, uncertain: boolean,
                      singles: { code: string; type: ShiftType }[], types: ShiftType[],
                      byPrefix: (text: string, types: ShiftType[]) => ShiftType | undefined,
                      review?: string): ProposalItem {
-  const exact = singles.find(s => sameEntry(s.code, code));
-  if (exact) {
+  const matched = findCodeMatch(singles, code, false);
+  if (matched) {
     return {
-      kind, code, shiftTypeId: exact.type.id,
+      kind, code, shiftTypeId: matched.type.id,
       status: uncertain ? 'uncertain' : 'ok',
       ...(uncertain ? { review: review || 'Unsicher erkannt – bitte prüfen' } : {})
     };

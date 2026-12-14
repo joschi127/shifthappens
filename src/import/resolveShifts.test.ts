@@ -163,6 +163,52 @@ describe('Uhrzeiten als Prio 1, Kürzel als Prio 2', () => {
     const [d0] = resolveShifts([day(sure('F09'), { startTime: '07:00', endTime: '15:30' })], { ...timedOpts, templates: dupTemplates });
     expect(d0.items[0]).toMatchObject({ shiftTypeId: 2, status: 'ok' });
   });
+
+  it('übernehmen Schichten und Nachtdienste ohne ?! direkt als ok, wenn gar keine Kürzel gepflegt sind und die Uhrzeit eindeutig passt', () => {
+    const noCodeTemplates: ShiftType[] = [
+      { ...base, id: 1, order: 0, name: 'Frühdienst', startTime: '07:00', endTime: '15:30' },
+      {
+        ...base, id: 3, order: 1, name: 'Nachtdienst',
+        startTime: '17:30', endTime: '23:57',
+        hasNightStandby: true, nightStandbyStartTime: '23:57', nightStandbyEndTime: '05:57',
+        isSplitShift: true, splitStartTime: '05:57', splitEndTime: '07:15'
+      }
+    ];
+    const r = resolveShifts([
+      day(sure('F01'), { startTime: '07:00', endTime: '15:30' }),
+      day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' }),
+      day(sure('F02'), { startTime: '05:57', endTime: '07:15' })
+    ], { ...timedOpts, templates: noCodeTemplates });
+    expect(r[0].items[0]).toMatchObject({ shiftTypeId: 1, status: 'ok' });
+    expect(r[0].items[0].review).toBeUndefined();
+    expect(r[1].items[0]).toMatchObject({ shiftTypeId: 3, spansNextDay: true, status: 'ok' });
+    expect(r[1].items[0].review).toBeUndefined();
+    expect(r[2].consumedByPrevious).toBe(true);
+  });
+
+  it('wenden kurze Basis-Kürzel wie F auch auf F01/F02 (und bei passender Zeit FXX) an, ohne FB falsch zuzuordnen', () => {
+    const shortTemplates: ShiftType[] = [
+      { ...base, id: 1, order: 0, name: 'Frühdienst', startTime: '07:00', endTime: '15:30', codes: ['F'] },
+      {
+        ...base, id: 3, order: 1, name: 'Nachtdienst', codes: ['N + B11 + F'],
+        startTime: '17:30', endTime: '23:57',
+        hasNightStandby: true, nightStandbyStartTime: '23:57', nightStandbyEndTime: '05:57',
+        isSplitShift: true, splitStartTime: '05:57', splitEndTime: '07:15'
+      }
+    ];
+    const r = resolveShifts([
+      day(sure('F01')), // ohne Uhrzeiten: F + Ziffern passt
+      day(sure('FXX'), { startTime: '07:00', endTime: '15:30' }), // mit passender Uhrzeit: F + XX passt als ok
+      day(sure('FB')), // ohne Uhrzeiten und ohne eigene Vorlage FB: darf NICHT als Frühdienst F landen
+      day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' }),
+      day(sure('FXX'), { startTime: '05:57', endTime: '07:15' })
+    ], { ...timedOpts, templates: shortTemplates });
+    expect(r[0].items[0]).toMatchObject({ shiftTypeId: 1, status: 'ok' });
+    expect(r[1].items[0]).toMatchObject({ shiftTypeId: 1, status: 'ok' });
+    expect(r[2].items[0]).toMatchObject({ code: 'FB', status: 'unknown' });
+    expect(r[3].items[0]).toMatchObject({ shiftTypeId: 3, spansNextDay: true, status: 'ok' });
+    expect(r[4].consumedByPrevious).toBe(true);
+  });
 });
 
 describe('Umgang mit unbekannten Kürzeln', () => {

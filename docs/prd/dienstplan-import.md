@@ -65,11 +65,11 @@ Fünf Dummy-Dienstpläne mit erwarteten Werten liegen in [`docs/beispiele/dienst
    - **Strukturierte Antwort (`responseSchema`):** JSON-Array für alle Tage des Monats (`day`, `duty`, `absence`, `standby`, `startTime`, `endTime`, `uncertain`, `handwritten`, `note`).
 4. **Zuordnung: Uhrzeiten als Prio 1, Kürzel als Prio 2** (`resolveShifts.ts`)
    - **Hat der Plan Uhrzeiten (`A`/`E`), haben die Uhrzeiten Vorrang** (weil Kürzel wie `F02` → `FXX` wechseln oder ein `F01` ausnahmsweise andere Zeiten haben kann):
-     - **Kürzel & Uhrzeiten stimmen überein:** sicher (`ok`).
-     - **Unbekanntes Kürzel (`FXX`), aber eindeutige Uhrzeiten** (auch beim Nachtdienst-Folgetag über `splitStartTime`/`splitEndTime`): wird direkt der passenden Vorlage zugeordnet und als `?!` markiert.
-     - **Bekanntes Kürzel, aber andere Uhrzeiten im Plan:** Passt eine andere Vorlage zu den Uhrzeiten, gewinnt diese (`?!`); gibt es keine passende Vorlage, greift als Rückfall das Kürzel (`?!` mit Hinweis auf die abweichenden Plan-Zeiten, die im Zuordnungs-Dialog per Tipp direkt für diesen einen Tag übernommen werden können).
-     - **Mehrere Vorlagen mit denselben Uhrzeiten:** Das Kürzel löst den Gleichstand auf (Prio 2).
-   - **Hat der Plan keine Uhrzeiten** (z. B. einzeilige Pläne wie Variante 1 oder Abwesenheiten wie `U`): klassische exakte Kürzel-Zuordnung (Kombinationen über 2 Tage vor einzelnen Kürzeln, [ADR 0013](../adr/0013-kombinierte-schichtkuerzel-ueber-zwei-tage.md), Abwesenheiten nach [ADR 0012](../adr/0012-abwesenheiten-als-vorlagen-art.md)).
+     - **Kürzel & Uhrzeiten stimmen überein** (inkl. kurzer Basis-Kürzel wie `F` für `F01`/`F02`/`FXX` oder `N + B11 + F`) **oder die Vorlage hat gar keine Kürzel gepflegt** und passt eindeutig per Uhrzeit: direkt sicher (`ok`, ohne `?!`).
+     - **Unbekanntes Kürzel (`X99`) bei einer Vorlage mit anderen Kürzeln**, aber eindeutige Uhrzeiten (auch beim Nachtdienst-Folgetag über `splitStartTime`/`splitEndTime`): wird direkt der passenden Vorlage zugeordnet und als `?!` markiert.
+     - **Bekanntes Kürzel einer anderen Vorlage, aber andere Uhrzeiten im Plan:** Passt eine andere Vorlage zu den Uhrzeiten, gewinnt diese (`?!`); gibt es keine passende Vorlage, greift als Rückfall das Kürzel (`?!` mit Hinweis auf die abweichenden Plan-Zeiten, die im Zuordnungs-Dialog per Tipp direkt für diesen einen Tag übernommen werden können).
+     - **Mehrere Vorlagen mit denselben Uhrzeiten:** Das Kürzel (exakt oder kurzes Basis-Kürzel) löst den Gleichstand auf (Prio 2).
+   - **Hat der Plan keine Uhrzeiten** (z. B. einzeilige Pläne wie Variante 1 oder Abwesenheiten wie `U`): Kürzel-Zuordnung (exakt zuerst, dann kurzes Basis-Kürzel wie `F` für `F01`/`F02` mit Ziffern – reine Buchstabenkürzel wie `FB` bleiben geschützt; Kombinationen über 2 Tage vor einzelnen Kürzeln, [ADR 0013](../adr/0013-kombinierte-schichtkuerzel-ueber-zwei-tage.md), Abwesenheiten nach [ADR 0012](../adr/0012-abwesenheiten-als-vorlagen-art.md)).
    - **„Kürzel ohne Eintrag“** (`-`, `–`, `—` sowie die Ignorier-Liste) erzeugen nichts.
    - **Unbekannte Einträge** bleiben offen; in der Bestätigungsansicht können sie zugeordnet („Kürzel merken“), direkt als neue Vorlage angelegt, einmalig übersprungen oder dauerhaft ignoriert werden.
 5. **Bestätigungsansicht & Speichern**

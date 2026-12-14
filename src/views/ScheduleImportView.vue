@@ -43,8 +43,13 @@
           für die Erkennung müssen die Firebase-Variablen eingerichtet sein.
         </ion-note>
 
-        <ion-note v-if="!templates.some(t => t.codes?.length)" class="hint warning">
-          Es gibt noch keine Schicht-Vorlagen mit Schichtkürzeln. Lege zuerst Vorlagen an, z. B. „Frühdienst“ mit Kürzel „F01“.
+        <ion-note v-if="!templates.length" class="hint warning">
+          Es gibt noch keine Schicht-Vorlagen. Lege zuerst deine üblichen Schichten mit Uhrzeiten (und ggf. Kürzeln) an.
+          <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
+        </ion-note>
+        <ion-note v-else-if="!templates.some(t => t.codes?.length)" class="hint">
+          Tipp: Ohne Schichtkürzel ordnet die App anhand der Uhrzeiten im Plan zu. Für Abwesenheiten (z. B. Urlaub „U“)
+          oder Pläne ohne Uhrzeiten empfiehlt es sich, ein Kürzel an der Vorlage zu hinterlegen (z. B. auch kurz „F“ für F01/F02).
           <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
         </ion-note>
 
@@ -58,19 +63,14 @@
           <div id="explain-templates" class="explain-collapse" :class="{ open: explainTemplates }" :aria-hidden="!explainTemplates" :inert="!explainTemplates">
             <div class="explain-inner"><div class="explain-text">
               <p>
-                Damit die App deine erkannten Kürzel direkt als fertige Schichten eintragen kann, muss sie wissen,
-                welche Schicht hinter welchem Kürzel steckt, z. B. „F01“ = Frühdienst von 07:00 bis 15:30.
+                Über deine Schicht-Vorlagen erkennt die App, welche Schicht zu einem Tag gehört – primär anhand der
+                <strong>Uhrzeiten</strong> im Dienstplan und ergänzend über die <strong>Schichtkürzel</strong>.
               </p>
               <ul>
-                <li><strong>Bessere Erkennung:</strong> Deine bekannten Kürzel werden als Lesehilfe mitgegeben, damit z. B. 0 und O sicher unterschieden werden.</li>
-                <li><strong>Kein Raten:</strong> Unbekannte oder handschriftlich geänderte Einträge zeigt dir die App zum Nachschauen.</li>
-                <li><strong>Gleich die richtigen Zeiten:</strong> Über die Vorlage kennt die App Beginn, Ende und Pausen deiner Schicht.</li>
+                <li><strong>Uhrzeiten zuerst:</strong> Stehen im Plan Anfang und Ende (z. B. 07:00–15:30), reicht oft schon die passende Vorlage – auch ganz ohne gepflegte Kürzel.</li>
+                <li><strong>Kürzel als Ergänzung:</strong> Nützlich für Abwesenheiten ohne Uhrzeiten (z. B. „U“ für Urlaub), Pläne ohne Zeiten oder Vorlagen mit gleichen Zeiten. Es genügt auch ein kurzes Basis-Kürzel wie „F“ für F01/F02.</li>
+                <li><strong>Kein stilles Raten:</strong> Weichen Plan-Zeiten ausnahmsweise ab oder ist etwas handschriftlich geändert, markiert die App den Tag mit „?!“.</li>
               </ul>
-              <p>
-                Am besten legst du deine üblichen Schichten einmal an und trägst bei jeder das Kürzel aus deinem Plan ein.
-                Urlaub oder Krankheit legst du als Vorlage der Art „Abwesenheit“ an. Taucht später ein neues Kürzel auf, kannst du es
-                direkt beim Import zuordnen und für das nächste Mal merken.
-              </p>
               <router-link to="/shift-types">Zu den Schicht-Vorlagen</router-link>
             </div></div>
           </div>
