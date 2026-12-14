@@ -28,13 +28,16 @@ Danach alle offenen Entscheidungen und Freigaben in **einem** kompakten
 `ask_question`-Dialog bündeln:
 
 1. **Umfang & Prioritäten:** konkrete Arbeitspakete und gewünschte Reihenfolge.
-2. **Vorab genehmigte Aktionen:** ausdrücklich klären, was während der Sitzung ohne
-   erneute Nachfrage erlaubt ist (z. B. `npm test`, `npm run build`, Mobile-First-UI-Check
-   in 390 × 844 px, Live-Tests gegen Firebase AI mit Daten aus `local/dienstplaene/`,
-   lokale `git commit`s, `git push` auf `origin/main` inkl. GitHub-Pages-Deployment,
-   Commit/Push im privaten `local/`-Repo auf `nas/main`).
-3. **Gewünschter Endzustand:** ob Änderungen nur lokal committed oder direkt gepusht
-   und deployed werden sollen.
+2. **Vorab genehmigte Aktionen:** ausdrücklich bestätigen (Standard: alles für den
+   vollständigen Durchlauf freigegeben):
+   - `npm test`, `npm run build`, Mobile-First-UI-Check (390 × 844 px) und ggf.
+     Live-Tests gegen Firebase AI mit Daten aus `local/dienstplaene/`.
+   - **Commit, Push & Deployment (Standard):** lokaler `git commit` und
+     `git push origin main` (löst automatisch das GitHub-Pages-Deployment auf
+     `https://joschi127.github.io/shifthappens/` aus) sowie bei Änderungen unter
+     `local/` auch Commit + `git push nas main`.
+3. **Gewünschter Endzustand:** Standard ist „fertig getestet, committed, gepusht und
+   auf GitHub Pages deployt“ – nur auf Wunsch des Maintainers lokal belassen.
 
 Triviale Ja/Nein-Fragen nicht einzeln stellen, sondern in den Vorab-Dialog bündeln.
 
@@ -48,7 +51,8 @@ Sobald der Vorab-Dialog beantwortet ist:
    passende Lösung wählen, die Annahme festhalten und weitermachen.
 3. **NUR bei kritischen Punkten stoppen und nachfragen:**
    - Nicht genehmigte destruktive oder externe Nebenwirkungen (Löschen wichtiger Daten,
-     ungenehmigtes `git push` / Deployment, Änderungen an Cloud-/Firebase-/GitHub-Einstellungen).
+     Änderungen an Cloud-/Firebase-/GitHub-Einstellungen, oder Push/Deployment falls
+     dies im Vorab-Dialog ausdrücklich ausgeschlossen wurde).
    - Harte Blocker (fehlende Zugangsdaten oder `.env.local`, nicht lösbare Build-/Testfehler,
      unerwartete Regressionen ohne sicheren Fix).
    - Größere, schwer umkehrbare Architekturänderungen außerhalb des vereinbarten Umfangs.
@@ -64,6 +68,15 @@ Sobald der Vorab-Dialog beantwortet ist:
    - **Verifikation & Doku:** `npm test` und `npm run build` grün halten; signifikante
      Änderungen in `docs/changelog.md` unter `[Unreleased]` (und bei Bedarf PRD/ADR)
      nachführen; gestartete Dev-Server am Ende wieder beenden.
+5. **Abschluss-Checkliste für Push & Deployment (sofern nicht vorab ausgeschlossen):**
+   - `npm test` und `npm run build` laufen fehlerfrei durch.
+   - `git status --short` und `git diff` auf Hygiene prüfen (keine privaten Dateien,
+     Namen, Einrichtungen oder Secrets aus `local/` / `.env.local`).
+   - Sauberer Commit auf Deutsch ohne `Co-authored-by:`.
+   - `git push origin main` ausführen → löst das automatische GitHub-Pages-Deployment
+     unter `https://joschi127.github.io/shifthappens/` aus.
+   - Falls private Dateien in `local/` geändert/ergänzt wurden: dort separat committen
+     und mit `git push nas main` sichern.
 
 ## Phase 3: Abschlussbericht, Annahmen & Folgefragen
 
