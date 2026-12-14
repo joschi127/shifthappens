@@ -393,7 +393,7 @@ const applyRemovals = ref(true);
 const RECOGNITION_QUIPS = [
   'Entziffere Früh-, Spät- und Nachtdienste\u00A0…',
   'Zähle die Wochenenden ganz genau durch\u00A0…',
-  'Halte die Daumen für ein freies Wochenende\u00A0…',
+  'Drücke die Daumen für ein freies Wochenende\u00A0…',
   'Brühe kurz einen virtuellen Kaffee für die Nachtschicht\u00A0…',
   'Prüfe, ob die Nachtschicht wieder um 23:57 endet\u00A0…',
   'Suche nach versteckten Urlaubstagen\u00A0…',
@@ -402,6 +402,13 @@ const RECOGNITION_QUIPS = [
   'Sortiere Spalten, Kürzel und Uhrzeiten\u00A0…',
   'Prüfe jede Spalte doppelt – von links und von rechts\u00A0…',
   'Enträtsle eventuelle Handschrift-Notizen\u00A0…',
+  'Entziffere Kugelschreiber-Korrekturen mit kriminalistischem Spürsinn\u00A0…',
+  'Übersetze handgekritzelte Änderungen aus der Dienstplan-Hieroglyphenschrift\u00A0…',
+  'Schaue hinter Durchstreichungen und gelbe Textmarker-Spuren\u00A0…',
+  'Rätsle kurz über die Handschrift – Unsicheres markiere ich dir direkt\u00A0…',
+  'Prüfe, welches neue Geheimkürzel sich die Planung diesmal ausgedacht hat\u00A0…',
+  'F01, F02, FXX … ich bleibe den neuesten Schichtkürzeln auf der Spur\u00A0…',
+  'Sortiere spontane Plan-Updates und kreative Kürzel-Varianten\u00A0…',
   'Vergleiche die Uhrzeiten mit deinen Vorlagen\u00A0…',
   'Mache aus Papier-Salat saubere Kalendereinträge\u00A0…',
   'Noch einen Augenblick – fast alle Tage sind im Kasten\u00A0…'
