@@ -27,9 +27,16 @@
             </div>
           </ion-item>
 
-          <ion-item>
-            <ion-label position="stacked">Name</ion-label>
-            <ion-input v-model="form.name" :placeholder="isAbsenceForm ? 'z.B. Urlaub' : 'z.B. Frühschicht'"></ion-input>
+          <ion-item :class="{ 'field-invalid': nameError }">
+            <ion-label position="stacked" :color="nameError ? 'danger' : undefined">Name</ion-label>
+            <ion-input
+              ref="nameInputRef"
+              v-model="form.name"
+              :placeholder="isAbsenceForm ? 'z.B. Urlaub' : 'z.B. Frühschicht'"
+              :aria-invalid="nameError"
+              @ionInput="onNameInput"
+            ></ion-input>
+            <ion-note v-if="nameError" class="field-error">Bitte einen Namen eingeben.</ion-note>
           </ion-item>
 
           <ion-item>
@@ -259,6 +266,13 @@ import { normalizeShiftCode, parseShiftCode, sameShiftCode } from '../utils/shif
 const route = useRoute();
 const router = useRouter();
 const isEdit = computed(() => route.params.id !== undefined);
+const nameError = ref(false);
+const nameInputRef = ref<InstanceType<typeof IonInput> | null>(null);
+
+const onNameInput = (event: CustomEvent) => {
+  const value = String(event.detail?.value ?? '');
+  if (nameError.value && value.trim()) nameError.value = false;
+};
 
 const form = ref<ShiftType>({
   name: '',
@@ -388,7 +402,11 @@ const confirmHints = async (hints: string[]): Promise<boolean> => {
 };
 
 const save = async () => {
-  if (!form.value.name) {
+  if (!form.value.name.trim()) {
+    nameError.value = true;
+    const inputEl = nameInputRef.value?.$el as (HTMLElement & { setFocus?: () => Promise<void> }) | undefined;
+    inputEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    inputEl?.setFocus?.();
     const toast = await toastController.create({
       message: 'Bitte einen Namen eingeben',
       duration: 2000,
@@ -397,6 +415,7 @@ const save = async () => {
     await toast.present();
     return;
   }
+  nameError.value = false;
 
   const codeConflict = await findCodeConflict();
   if (codeConflict) {
@@ -565,6 +584,20 @@ onMounted(loadShiftType);
   display: block;
   font-size: 0.8rem;
   line-height: 1.3;
+}
+
+.field-invalid {
+  --border-color: var(--ion-color-danger);
+  --highlight-color-focused: var(--ion-color-danger);
+  --background: rgba(var(--ion-color-danger-rgb), 0.08);
+  border-left: 3px solid var(--ion-color-danger);
+}
+
+.field-error {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+  color: var(--ion-color-danger);
 }
 
 .summary-card {
