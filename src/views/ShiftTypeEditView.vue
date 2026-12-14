@@ -37,11 +37,14 @@
               <ion-label position="stacked">Schichtkürzel im Dienstplan</ion-label>
               <tag-list-input v-model="codes" :placeholder="isAbsenceForm ? 'z.B. U' : 'z.B. F'"></tag-list-input>
               <ion-note class="field-help">
-                Genau so eingeben, wie die Schicht auf dem Papier-Dienstplan steht (z.B. F, F1 oder Früh).
-                Wird für die automatische Erkennung beim Dienstplan-Import genutzt. Mehrere Kürzel möglich.
-                <template v-if="!isAbsenceForm">
-                  Für Dienste über zwei Tage Kürzel mit „+“ verbinden, z.B. „N01 + F02“ (Nachtdienst und Folgetag)
-                  oder „N01 + B11 + F02“ (mit Bereitschaftskürzel am ersten Tag).
+                <template v-if="isAbsenceForm">
+                  Genau so eingeben, wie die Abwesenheit auf dem Papier-Dienstplan steht (z.B. U, K oder FB).
+                  Mehrere Kürzel möglich.
+                </template>
+                <template v-else>
+                  Optional bei Plänen mit Uhrzeiten – sonst einfach so eingeben wie auf dem Dienstplan.
+                  Kurze Buchstaben wie „F“ greifen automatisch auch für „F01“/„F02“.
+                  Für Dienste über zwei Tage mit „+“ verbinden, z.B. „N + F“ oder „N + B + F“ (bzw. „N01 + B11 + F02“).
                 </template>
               </ion-note>
             </div>
@@ -300,9 +303,21 @@ watch(() => form.value.hasNightStandby, (newValue) => {
 });
 
 const loadShiftType = async () => {
-  // Aus dem Dienstplan-Import: neue Vorlage mit dem dort gelesenen Kürzel vorbelegen
-  if (!isEdit.value && typeof route.query.code === 'string' && route.query.code.trim()) {
-    form.value.codes = [normalizeShiftCode(route.query.code)];
+  // Aus dem Dienstplan-Import: neue Vorlage mit Kürzel, Art und ggf. Plan-Uhrzeiten vorbelegen
+  if (!isEdit.value) {
+    if (typeof route.query.code === 'string' && route.query.code.trim()) {
+      form.value.codes = [normalizeShiftCode(route.query.code)];
+    }
+    if (route.query.kind === 'absence') {
+      form.value.kind = 'absence';
+    }
+    const qStart = typeof route.query.startTime === 'string' ? route.query.startTime.trim() : '';
+    const qEnd = typeof route.query.endTime === 'string' ? route.query.endTime.trim() : '';
+    if (/^\d{2}:\d{2}$/.test(qStart) && /^\d{2}:\d{2}$/.test(qEnd)) {
+      form.value.startTime = qStart;
+      form.value.endTime = qEnd;
+      form.value.defaultPauseMinutes = calculateLegalPause(qStart, qEnd);
+    }
   }
   if (isEdit.value) {
     const id = parseInt(route.params.id as string);

@@ -244,6 +244,30 @@ describe('Uhrzeiten als Prio 1, Kürzel als Prio 2', () => {
     // tag we passt exakt auf 08:00–18:00; grobes Gruppen-Kürzel "M" auf mittel löst kein Fehl-?! aus
     expect(r2[2].items[0]).toMatchObject({ shiftTypeId: 6, status: 'ok' });
   });
+
+  it('erkennt Nachtdienst am Monatsletzten (ohne Folgetag im selben Monat) mit und ohne Uhrzeiten', () => {
+    const nachtShort: ShiftType = {
+      ...base, id: 4, order: 4, name: 'Nacht',
+      startTime: '17:30', endTime: '00:00',
+      hasNightStandby: true, nightStandbyStartTime: '00:00', nightStandbyEndTime: '06:00',
+      isSplitShift: true, splitStartTime: '06:00', splitEndTime: '07:15',
+      codes: ['N + B + F']
+    };
+    // Mit Uhrzeiten am Monatsletzten → direkt ok ohne ?!
+    const withTimes = resolveShifts(
+      [day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' })],
+      { ...timedOpts, templates: [nachtShort] }
+    );
+    expect(withTimes[0].items[0]).toMatchObject({ shiftTypeId: 4, spansNextDay: true, status: 'ok' });
+
+    // Ohne Uhrzeiten am Monatsletzten → Vorschlag mit Hinweis auf Monatsende statt unknown
+    const withoutTimes = resolveShifts(
+      [day(sure('N01'), { standby: { labelled: true, raw: 'B11' } })],
+      { ...timedOpts, templates: [nachtShort] }
+    );
+    expect(withoutTimes[0].items[0]).toMatchObject({ shiftTypeId: 4, spansNextDay: true, status: 'uncertain' });
+    expect(withoutTimes[0].items[0].review).toContain('Monatsende');
+  });
 });
 
 describe('Umgang mit unbekannten Kürzeln', () => {
@@ -269,5 +293,26 @@ describe('Umgang mit unbekannten Kürzeln', () => {
     expect(rematchUnknown(r, withNew)).toBe(2);
     expect(r[2].items[0]).toMatchObject({ shiftTypeId: 9, status: 'ok', kind: 'duty' });
     expect(rematchUnknown(r, withNew)).toBe(0);
+  });
+
+  it('rematchUnknown nutzt auch kurze Basis-Kürzel und eindeutige Uhrzeiten neuer Vorlagen', () => {
+    const r = resolveShifts([
+      day(sure('D03'), { startTime: '08:00', endTime: '12:00' }),
+      day(sure('D05'), { startTime: '08:00', endTime: '12:00' })
+    ], opts);
+    expect(r[0].items[0].status).toBe('unknown');
+    expect(r[1].items[0].status).toBe('unknown');
+
+    // Neue Vorlage ohne Kürzel, nur mit passenden Uhrzeiten
+    const withTimeOnly = [...templates, { ...base, id: 10, order: 10, name: 'Kurztag', startTime: '08:00', endTime: '12:00', codes: [] }];
+    expect(rematchUnknown(r, withTimeOnly)).toBe(2);
+    expect(r[0].items[0]).toMatchObject({ shiftTypeId: 10, status: 'ok' });
+    expect(r[1].items[0]).toMatchObject({ shiftTypeId: 10, status: 'ok' });
+
+    // Neue Vorlage mit kurzem Basis-Kürzel ohne Uhrzeiten
+    const rShort = resolveShifts([day(sure('Q07')), day(sure('Q08'))], opts);
+    const withShort = [...templates, { ...base, id: 11, order: 11, name: 'Q-Dienst', codes: ['Q'] }];
+    expect(rematchUnknown(rShort, withShort)).toBe(2);
+    expect(rShort[1].items[0]).toMatchObject({ shiftTypeId: 11, status: 'ok' });
   });
 });

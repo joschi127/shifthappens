@@ -75,7 +75,7 @@ const toMinutes = (hhmm?: string): number | null => {
 // Typische Dienstplan-Software druckt 23:57 statt 00:00 und 05:57 statt 06:00 (3 Min. Abweichung)
 const TIME_TOLERANCE_MINUTES = 5;
 
-const timeMatches = (expected?: string, actual?: string, tolerance = TIME_TOLERANCE_MINUTES): boolean => {
+export const timeMatches = (expected?: string, actual?: string, tolerance = TIME_TOLERANCE_MINUTES): boolean => {
   const a = toMinutes(expected), b = toMinutes(actual);
   if (a === null || b === null) return false;
   const diff = Math.abs(a - b);
@@ -273,10 +273,18 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       // (nicht, wenn eine andere Vorlage nur ein grobes 1-Buchstaben-Kürzel wie "M" hat, während "tag we" exakt auf 08:00–18:00 passt)
       const exactOtherCodeConflict = Boolean(strictCodeMatch && !strictCodeMatch.viaShortPrefix);
 
+      // Am Monatsende gibt es keinen Folgetag auf diesem Blatt: Kombi-Startkürzel (z. B. N01 + B11) ebenfalls anerkennen
+      const monthEndComboMatch = (!next && !ignored)
+        ? (allowAlpha: boolean) => combos.find(c =>
+            matchesShortCode(c.first, code, allowAlpha) &&
+            (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw))))
+          )?.type
+        : () => undefined;
+
       if (matchedTimes.length === 1) {
         const byTime = matchedTimes[0];
-        // Passt das Kürzel (exakt oder kurzes Basis-Kürzel wie "F" → "F01"/"FXX") zur selben Vorlage?
-        const codeMatchesSame = matchedByCodeWithAlpha?.id === byTime.id;
+        // Passt das Kürzel (exakt, kurzes Basis-Kürzel oder am Monatsende der erste Teil einer Kombi) zur selben Vorlage?
+        const codeMatchesSame = matchedByCodeWithAlpha?.id === byTime.id || monthEndComboMatch(true)?.id === byTime.id;
         // Hat die Vorlage selbst gar keine Kürzel gepflegt (und kein exaktes Kürzel einer anderen Vorlage widerspricht), direkt ohne ?! übernehmen
         const noCodesOnTemplate = !templateHasCodes(byTime) && !exactOtherCodeConflict;
 
@@ -288,6 +296,7 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
             status: uncertain ? 'uncertain' : 'ok',
             planStartTime: startTime,
             planEndTime: endTime,
+            ...(monthEndComboMatch(true)?.id === byTime.id ? { spansNextDay: true } : {}),
             ...(uncertain ? { review: review || 'Unsicher erkannt – bitte prüfen' } : {})
           });
         } else if (matchedByCodeStrict) {
@@ -378,7 +387,26 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
     }
 
     // ---------- 4. Ohne Uhrzeiten: klassische Kürzel-Auflösung ----------
-    result[d].items.push(itemForCode('duty', code, uncertain, shiftSingles, shiftTypes, byPrefix, review));
+    const singleItem = itemForCode('duty', code, uncertain, shiftSingles, shiftTypes, byPrefix, review);
+    if (singleItem.status === 'unknown' && !next) {
+      // Am Monatsende liegt der Folgetag einer Kombination (z. B. N01 + B11 + F02) erst im nächsten Monat
+      const endCombo = combos.find(c =>
+        matchesShortCode(c.first, code, false) &&
+        (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw))))
+      );
+      if (endCombo) {
+        result[d].items.push({
+          kind: 'duty',
+          code,
+          shiftTypeId: endCombo.type.id,
+          status: 'uncertain',
+          spansNextDay: true,
+          review: review || 'Monatsende – Folgetag liegt im nächsten Monat, bitte prüfen'
+        });
+        continue;
+      }
+    }
+    result[d].items.push(singleItem);
   }
   return result;
 }
@@ -423,14 +451,43 @@ export function ignoreCodeIn(proposals: DayProposal[], code: string): number {
 }
 
 /**
- * Unbekannte Kürzel nachträglich zuordnen, z. B. nachdem eine Vorlage mit diesem Kürzel angelegt wurde.
+ * Unbekannte Einträge nachträglich zuordnen, z. B. nachdem eine Vorlage angelegt oder ein Kürzel gemerkt wurde.
+ * Prüft sowohl exakte/kurze Basis-Kürzel als auch eindeutige Uhrzeiten (bei neu angelegten Vorlagen ohne Kürzel).
  * Liefert die Anzahl neu zugeordneter Einträge.
  */
 export function rematchUnknown(proposals: DayProposal[], templates: ShiftType[]): number {
+  const singles = (types: ShiftType[]) => types.flatMap(t => (t.codes ?? []).map(parseShiftCode)
+    .filter((p): p is { type: 'single'; code: string } => p?.type === 'single').map(p => ({ code: p.code, type: t })));
+  const shiftTypes = templates.filter(t => t.kind !== 'absence');
+  const allSingles = singles(templates);
+  const shiftSingles = singles(shiftTypes);
+  const absenceSingles = singles(templates.filter(t => t.kind === 'absence'));
+
   let matched = 0;
   for (const item of proposals.flatMap(d => d.items)) {
     if (item.status !== 'unknown') continue;
-    const type = templates.find(t => (t.codes ?? []).some(c => sameShiftCode(c, item.code)));
+    let type: ShiftType | undefined;
+
+    // 1. Uhrzeiten (Prio 1), falls vorhanden und eindeutig auf eine Schicht-Vorlage passend
+    if (item.kind === 'duty' && item.planStartTime && item.planEndTime) {
+      const timeHits = findTimeMatches(shiftTypes, (t, tol) => sameMainTimes(t, item.planStartTime, item.planEndTime, tol));
+      if (timeHits.length === 1) {
+        const hit = timeHits[0];
+        const codeMatch = findCodeMatch(shiftSingles, item.code, true);
+        if (codeMatch?.type.id === hit.id || !templateHasCodes(hit)) type = hit;
+      } else if (timeHits.length > 1) {
+        const codeMatch = findCodeMatch(shiftSingles, item.code, true);
+        if (codeMatch && timeHits.some(t => t.id === codeMatch.type.id)) type = codeMatch.type;
+      }
+    }
+
+    // 2. Kürzel (exakt oder kurzes Basis-Kürzel wie "F" → "F01")
+    if (!type) {
+      const pool = item.kind === 'absence' ? absenceSingles : allSingles;
+      type = templates.find(t => (t.codes ?? []).some(c => sameShiftCode(c, item.code)))
+        ?? findCodeMatch(pool, item.code, false)?.type;
+    }
+
     if (!type) continue;
     Object.assign(item, { shiftTypeId: type.id, status: 'ok', kind: type.kind === 'absence' ? 'absence' : 'duty', review: undefined });
     matched++;

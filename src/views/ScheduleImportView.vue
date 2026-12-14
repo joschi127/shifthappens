@@ -210,18 +210,18 @@
             Das Kürzel „{{ assignItem.code }}“ ist keiner Vorlage zugeordnet. Wähle unten eine Vorlage oder:
           </p>
           <div v-if="assignItem && isUnassigned(assignItem)" class="unknown-actions">
-            <ion-button expand="block" fill="outline" size="small" @click="createTemplateFor(assignItem.code)">
+            <ion-button expand="block" fill="outline" size="small" @click="createTemplateFor(assignItem)">
               <ion-icon slot="start" :icon="addOutline"></ion-icon>
-              Neue Vorlage mit Kürzel „{{ assignItem.code }}“
+              {{ isTimeLabel(assignItem.code) ? `Neue Vorlage für ${assignItem.code}` : `Neue Vorlage mit Kürzel „${assignItem.code}“` }}
             </ion-button>
             <ion-button v-if="assignItem.status !== 'skipped'" expand="block" fill="outline" size="small" color="medium" @click="skipItem">
               Diesmal überspringen
             </ion-button>
-            <ion-button v-if="!isCombo(assignItem.code)" expand="block" fill="clear" size="small" color="medium" @click="ignoreAlways(assignItem.code)">
+            <ion-button v-if="!isCombo(assignItem.code) && !isTimeLabel(assignItem.code)" expand="block" fill="clear" size="small" color="medium" @click="ignoreAlways(assignItem.code)">
               Kürzel „{{ assignItem.code }}“ immer ignorieren
             </ion-button>
           </div>
-          <ion-item v-if="assignItem && isUnassigned(assignItem) && !isCombo(assignItem.code)" lines="none">
+          <ion-item v-if="assignItem && isUnassigned(assignItem) && !isCombo(assignItem.code) && !isTimeLabel(assignItem.code)" lines="none">
             <ion-checkbox v-model="rememberCode" label-placement="end">Kürzel „{{ assignItem.code }}“ an der gewählten Vorlage merken</ion-checkbox>
           </ion-item>
           <ion-list>
@@ -260,7 +260,7 @@ import { ImageInputError, loadImageFile, rasterToCanvas } from '../import/imageI
 import { CropBox, DEFAULT_CROP, exportStripJpeg } from '../import/stripCrop';
 import { formatMonthLabel, getDaysInMonth, getNextMonth } from '../import/aiPrompt';
 import { AiRecognitionError, isAiRecognitionConfigured, recognizeScheduleStrip } from '../import/aiRecognizer';
-import { DayProposal, ProposalItem, ignoreCodeIn, rematchUnknown, resolveShifts } from '../import/resolveShifts';
+import { DayProposal, ProposalItem, ignoreCodeIn, rematchUnknown, resolveShifts, timeMatches } from '../import/resolveShifts';
 import { ImportPlan, PlannedShift, planImport } from '../import/importPlan';
 import { normalizeShiftCode, parseShiftCode, sameShiftCode } from '../utils/shiftCodes';
 import { sameEntry } from '../utils/tagList';
@@ -424,16 +424,18 @@ const isUnassigned = (item: ProposalItem) => item.status === 'unknown' || item.s
 const conflictsOf = (date: string): PlannedShift[] => plan.value?.planned.filter(p => p.shift.date === date && p.manualConflicts.length) ?? [];
 const manuallyChangedOf = (date: string): PlannedShift[] => plan.value?.planned.filter(p => p.shift.date === date && p.manuallyChanged) ?? [];
 const isCombo = (code: string) => parseShiftCode(code)?.type === 'combo';
+const isTimeLabel = (code: string) => /^\d{2}:\d{2}–\d{2}:\d{2}$/.test(code);
 
 const assign = ref<{ day: number; item: number } | null>(null);
 const rememberCode = ref(true);
 const assignItem = computed(() => assign.value && assign.value.item >= 0 ? proposals.value[assign.value.day].items[assign.value.item] : null);
 const canAdoptPlanTimes = computed(() => {
   const item = assignItem.value;
-  if (!item || !item.shiftTypeId || !item.planStartTime || !item.planEndTime) return false;
+  if (!item || !item.shiftTypeId || !item.planStartTime || !item.planEndTime || item.spansNextDay) return false;
+  if (item.overrideTimes?.startTime === item.planStartTime && item.overrideTimes?.endTime === item.planEndTime) return false;
   const tpl = templateOf(item.shiftTypeId);
-  if (!tpl || tpl.kind === 'absence') return false;
-  return tpl.startTime !== item.planStartTime || tpl.endTime !== item.planEndTime;
+  if (!tpl || tpl.kind === 'absence' || tpl.isSplitShift || tpl.hasNightStandby) return false;
+  return !timeMatches(tpl.startTime, item.planStartTime) || !timeMatches(tpl.endTime, item.planEndTime);
 });
 const adoptPlanTimes = async () => {
   const item = assignItem.value;
@@ -460,13 +462,25 @@ const choose = async (shiftTypeId: number | null) => {
     day.uncertainEmpty = false;
   } else {
     const type = templateOf(shiftTypeId)!;
+    let extraMatched = 0;
     if (item) {
-      if (item.status === 'unknown' && rememberCode.value && !isCombo(item.code)) await rememberCodeAt(type, item.code);
+      const rememberedCode = (item.status === 'unknown' || item.status === 'skipped') && rememberCode.value && !isCombo(item.code) && !isTimeLabel(item.code)
+        ? item.code
+        : null;
+      if (rememberedCode) await rememberCodeAt(type, rememberedCode);
       Object.assign(item, { shiftTypeId, status: 'ok', kind: type.kind === 'absence' ? 'absence' : 'duty', review: undefined, overrideTimes: undefined });
+      // Beim Merken eines Kürzels alle weiteren offenen Tage mit diesem Kürzel gleich mit zuordnen
+      if (rememberedCode) extraMatched = rematchUnknown(proposals.value, templates.value);
     } else {
       day.items.push({ kind: type.kind === 'absence' ? 'absence' : 'duty', code: (type.codes ?? [])[0] ?? type.name, shiftTypeId, status: 'ok' });
       day.uncertainEmpty = false;
     }
+    assign.value = null;
+    await refreshPlan();
+    if (extraMatched > 0) {
+      await toast(`${extraMatched === 1 ? '1 weiterer Tag' : `${extraMatched} weitere Tage`} automatisch zugeordnet.`, 'success');
+    }
+    return;
   }
   assign.value = null;
   await refreshPlan();
@@ -492,10 +506,17 @@ const ignoreAlways = async (code: string) => {
   await toast(`„${code}“ wird ab jetzt ignoriert (${removed === 1 ? '1 Tag' : `${removed} Tage`} in diesem Plan). Rückgängig in Einstellungen → Dienstplan-Import.`);
 };
 
-// Neue Vorlage mit dem Kürzel anlegen; beim Zurückkehren werden passende Kürzel automatisch zugeordnet
-const createTemplateFor = async (code: string) => {
+// Neue Vorlage mit Kürzel / Art / Plan-Zeiten anlegen; beim Zurückkehren werden passende Einträge automatisch zugeordnet
+const createTemplateFor = async (item: ProposalItem) => {
   assign.value = null;
-  await router.push({ path: '/shift-types/new', query: { code } });
+  const query: Record<string, string> = {};
+  if (!isTimeLabel(item.code)) query.code = item.code;
+  if (item.kind === 'absence') query.kind = 'absence';
+  if (item.planStartTime && item.planEndTime && item.kind !== 'absence') {
+    query.startTime = item.planStartTime;
+    query.endTime = item.planEndTime;
+  }
+  await router.push({ path: '/shift-types/new', query });
 };
 
 // "Kürzel merken": an der gewählten Vorlage speichern, sofern es nirgends sonst vergeben ist
