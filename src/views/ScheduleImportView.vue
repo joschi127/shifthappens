@@ -423,7 +423,7 @@ const startQuipRotation = () => {
   quipTimer = setInterval(() => {
     idx = (idx + 1) % order.length;
     activeQuip.value = order[idx];
-  }, 2600);
+  }, 5200);
 };
 
 const stopQuipRotation = () => {
