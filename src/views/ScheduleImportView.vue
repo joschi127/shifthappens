@@ -156,7 +156,13 @@
           antippen und bestätigen oder korrigieren. Unbestätigte werden mit „?!“ gespeichert.
         </p>
         <ion-list>
-          <ion-item v-for="(day, index) in proposals" :key="day.date" :class="{ 'uncertain-row': dayIsUncertain(day) }" lines="full">
+          <ion-item
+            v-for="(day, index) in proposals"
+            :key="day.date"
+            class="confirm-row"
+            :class="{ 'even-row': index % 2 === 1, 'uncertain-row': dayIsUncertain(day) }"
+            lines="full"
+          >
             <div slot="start" class="date-cell">
               <span class="weekday">{{ weekdayOf(day.date) }}</span>
               <span>{{ day.date.slice(8, 10) }}.</span>
@@ -881,6 +887,8 @@ const save = async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: flex-start;
+  padding-top: 8px;
   width: 36px;
   font-size: 0.9rem;
 }
@@ -943,8 +951,37 @@ const save = async () => {
   font-size: 0.75rem;
 }
 
-.uncertain-row {
-  --background: rgba(255, 196, 9, 0.08);
+.confirm-row {
+  --border-color: var(--ion-color-step-250, rgba(128, 128, 128, 0.35));
+}
+
+/* Jede zweite Zeile leicht abdunkeln, damit direkt aufeinanderfolgende Tage (auch gelb markierte) klar getrennt bleiben */
+.confirm-row.even-row {
+  --background: rgba(0, 0, 0, 0.045);
+}
+
+.confirm-row.uncertain-row {
+  --background: rgba(255, 196, 9, 0.11);
+}
+
+.confirm-row.uncertain-row.even-row {
+  --background: rgba(204, 152, 0, 0.19);
+}
+
+:global(html.dark) .confirm-row {
+  --border-color: rgba(255, 255, 255, 0.16);
+}
+
+:global(html.dark) .confirm-row.even-row {
+  --background: #121212;
+}
+
+:global(html.dark) .confirm-row.uncertain-row {
+  --background: rgba(255, 196, 9, 0.14);
+}
+
+:global(html.dark) .confirm-row.uncertain-row.even-row {
+  --background: rgba(255, 196, 9, 0.06);
 }
 
 .review-note {
