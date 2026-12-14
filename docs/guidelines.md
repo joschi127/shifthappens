@@ -29,6 +29,10 @@
 ## Git & Commits
 - **Keine Co-Autor-Zeile:** Commit-Nachrichten dürfen **keine** `Co-authored-by:`-Zeile enthalten (insbesondere kein `Co-authored-by: Some AI Agent`).
 
+## Skills & Autonome Sitzungen
+- Wiederverwendbare mehrstufige Agenten-Workflows liegen als Skills unter `.agents/skills/<name>/SKILL.md` (mit Verweis unter `.claude/skills/<name>/SKILL.md`).
+- Für neue Features oder größere Fixes bevorzugt den Workflow **`autonomous-session`** (`.agents/skills/autonomous-session/SKILL.md`, Kurzüberblick in `docs/autonome-session.md`) nutzen: zuerst technischer Vorab-Check, Umfang und Freigaben einmalig vorab klären, dann eigenständig umsetzen und am Ende Ergebnisse, Annahmen sowie Folgefragen berichten.
+
 ## Technische Vorgaben
 - Framework: Vue.js 3 (Composition API).
 - Styling: Ionic CSS Utilities und Scoped CSS in Vue-Komponenten.

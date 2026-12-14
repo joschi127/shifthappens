@@ -3,6 +3,7 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Workflow-Skill für autonome Sitzungen:** Skill `autonomous-session` unter `.agents/skills/autonomous-session/SKILL.md` (inkl. Claude-Code-Verweis unter `.claude/skills/autonomous-session/SKILL.md`), Kurzübersicht in `docs/autonome-session.md` und Verweis in `docs/guidelines.md` ergänzt (Vorab-Check, gebündelte Klärung, autonome Umsetzung mit Annahmen-Bericht).
 - **Dienstplan-Import, Feinschliff für Zuschnitt, Vorschau & Warte-Dialog (`StripCropper.vue`, `stripCrop.ts`, `ScheduleImportView.vue`, `aiRecognizer.ts`):**
   - Dünnere, präzisere 1-px-Markierungslinie mit schlanken Griffen knapp außerhalb der Schnittkante, damit kein Dienstplan-Text dahinter verdeckt wird.
   - Controls-Zeile entschlackt: Zoom-Buttons und Prozentanzeige entfernt (Zwei-Finger-Zoom bleibt aktiv) und stattdessen Buttons „Eine Zeile hoch“ / „Eine Zeile runter“ (`stepRowBand`) eingebaut.
