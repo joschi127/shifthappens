@@ -184,7 +184,7 @@
               </div>
               <div v-for="conflict in conflictsOf(day.date)" :key="conflict.shift.date + conflict.shift.name" class="conflict">
                 <ion-checkbox :checked="conflict.include" label-placement="end" @ionChange="conflict.include = $event.detail.checked">
-                  Eigene Schicht „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ vorhanden – trotzdem hinzufügen
+                  Manuell angelegte Schicht „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ vorhanden – trotzdem hinzufügen?
                 </ion-checkbox>
               </div>
               <div v-for="replaced in manuallyChangedOf(day.date)" :key="'m' + replaced.shift.date" class="conflict muted">
