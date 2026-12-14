@@ -10,6 +10,7 @@ import type { DayReading } from './resolveShifts';
 import type { ExportedStrip } from './stripCrop';
 
 export class AiRecognitionError extends Error {}
+export class AiRecognitionAbortedError extends Error {}
 
 export interface FirebaseAiConfig {
   apiKey: string;
@@ -107,8 +108,12 @@ export function describeAiError(error: unknown): string {
 export async function recognizeScheduleStrip(
   strip: ExportedStrip,
   context: AiPromptContext,
-  options?: { model?: string }
+  options?: { model?: string; signal?: AbortSignal }
 ): Promise<DayReading[]> {
+  if (options?.signal?.aborted) {
+    throw new AiRecognitionAbortedError('Erkennung abgebrochen.');
+  }
+
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new AiRecognitionError('Keine Internetverbindung. Für die automatische Dienstplan-Erkennung wird eine aktive Verbindung benötigt.');
   }
@@ -125,6 +130,9 @@ export async function recognizeScheduleStrip(
       getFirebaseAiClient(config),
       import('firebase/ai')
     ]);
+    if (options?.signal?.aborted) {
+      throw new AiRecognitionAbortedError('Erkennung abgebrochen.');
+    }
 
     const responseSchema = Schema.object({
       properties: {
@@ -158,14 +166,27 @@ export async function recognizeScheduleStrip(
     });
 
     const prompt = buildSchedulePrompt(context);
-    const result = await model.generateContent([
-      { inlineData: { mimeType: strip.mimeType, data: strip.base64 } },
-      prompt
-    ]);
+    const result = await model.generateContent(
+      [
+        { inlineData: { mimeType: strip.mimeType, data: strip.base64 } },
+        prompt
+      ],
+      options?.signal ? { signal: options.signal } : undefined
+    );
+    if (options?.signal?.aborted) {
+      throw new AiRecognitionAbortedError('Erkennung abgebrochen.');
+    }
 
     const rawText = result.response.text();
     return parseAiScheduleResponse(rawText, getDaysInMonth(context.year, context.month));
   } catch (error) {
+    if (
+      error instanceof AiRecognitionAbortedError ||
+      options?.signal?.aborted ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      throw new AiRecognitionAbortedError('Erkennung abgebrochen.');
+    }
     console.error('Firebase AI Logic Fehler:', error);
     throw new AiRecognitionError(describeAiError(error));
   }

@@ -103,10 +103,24 @@
     <div class="preview-card">
       <div class="preview-header">
         <span class="preview-title">Ausschnitt für die Erkennung</span>
-        <span class="preview-hint">Nur deine Zeile? (Links optional Name kürzbar)</span>
+        <span class="preview-hint">Zum Prüfen nach links/rechts schieben</span>
       </div>
-      <div class="preview-frame">
-        <canvas ref="previewCanvas" class="preview-canvas"></canvas>
+      <div class="preview-frame-wrap" :class="{ scrollable: canScrollPreview, 'at-end': previewAtEnd }">
+        <div
+          ref="previewFrameRef"
+          class="preview-frame"
+          :class="{ dragging: previewDragging }"
+          @scroll="updatePreviewScroll"
+          @pointerdown="onPreviewPointerDown"
+          @pointermove="onPreviewPointerMove"
+          @pointerup="onPreviewPointerUp"
+          @pointercancel="onPreviewPointerUp"
+        >
+          <canvas ref="previewCanvas" class="preview-canvas" :style="previewCanvasStyle"></canvas>
+        </div>
+        <div v-if="canScrollPreview" class="preview-drag-hint" aria-hidden="true">
+          <ion-icon :icon="swapHorizontalOutline"></ion-icon>
+        </div>
       </div>
     </div>
   </div>
@@ -114,7 +128,7 @@
 
 <script setup lang="ts">
 import { IonButton, IonIcon } from '@ionic/vue';
-import { addOutline, refreshOutline, removeOutline } from 'ionicons/icons';
+import { addOutline, refreshOutline, removeOutline, swapHorizontalOutline } from 'ionicons/icons';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { Raster } from '../../import/raster';
 import { rasterToCanvas } from '../../import/imageInput';
@@ -141,7 +155,12 @@ const emit = defineEmits<{
 const MAX_ZOOM = 4;
 const stageRef = ref<HTMLDivElement | null>(null);
 const imageCanvas = ref<HTMLCanvasElement | null>(null);
+const previewFrameRef = ref<HTMLDivElement | null>(null);
 const previewCanvas = ref<HTMLCanvasElement | null>(null);
+const previewCanvasStyle = ref<Record<string, string>>({});
+const canScrollPreview = ref(false);
+const previewAtEnd = ref(false);
+const previewDragging = ref(false);
 
 const zoom = ref(1);
 const panX = ref(0); // Pixel-Versatz der Stage (nach Zoom)
@@ -217,12 +236,54 @@ const drawImage = () => {
   drawPreview();
 };
 
+const PREVIEW_ZOOM_FACTOR = 3;
+const PREVIEW_MAX_HEIGHT_PX = 180;
+
+const updatePreviewScroll = () => {
+  const frame = previewFrameRef.value;
+  if (!frame) return;
+  const maxScroll = frame.scrollWidth - frame.clientWidth;
+  canScrollPreview.value = maxScroll > 8;
+  previewAtEnd.value = maxScroll <= 8 || frame.scrollLeft >= maxScroll - 6;
+};
+
+let previewDragStart: { pointerId: number; x: number; scrollLeft: number } | null = null;
+const onPreviewPointerDown = (event: PointerEvent) => {
+  // Touch scrollt nativ über overflow-x; am Desktop direktes Ziehen mit der Maus erlauben
+  if (event.pointerType !== 'mouse' || !previewFrameRef.value || !canScrollPreview.value) return;
+  previewFrameRef.value.setPointerCapture(event.pointerId);
+  previewDragStart = { pointerId: event.pointerId, x: event.clientX, scrollLeft: previewFrameRef.value.scrollLeft };
+  previewDragging.value = true;
+};
+const onPreviewPointerMove = (event: PointerEvent) => {
+  if (!previewDragStart || previewDragStart.pointerId !== event.pointerId || !previewFrameRef.value) return;
+  previewFrameRef.value.scrollLeft = previewDragStart.scrollLeft - (event.clientX - previewDragStart.x);
+};
+const onPreviewPointerUp = (event: PointerEvent) => {
+  if (!previewDragStart || previewDragStart.pointerId !== event.pointerId) return;
+  previewDragStart = null;
+  previewDragging.value = false;
+};
+
 const drawPreview = () => {
   if (!sourceCanvas || !previewCanvas.value) return;
-  const strip = renderStripCanvas(sourceCanvas, props.crop, props.angle, 900);
+  const strip = renderStripCanvas(sourceCanvas, props.crop, props.angle, 1800);
   previewCanvas.value.width = strip.width;
   previewCanvas.value.height = strip.height;
   previewCanvas.value.getContext('2d')!.drawImage(strip, 0, 0);
+
+  // Ca. 3× breiter als der Rahmen darstellen (proportional, Höhe auf 180 px begrenzt), damit Kürzel & Zeiten klar lesbar sind
+  const frameWidth = previewFrameRef.value?.clientWidth || 340;
+  const aspect = strip.width / Math.max(1, strip.height);
+  const desiredWidth = frameWidth * PREVIEW_ZOOM_FACTOR;
+  const maxWidthByHeight = PREVIEW_MAX_HEIGHT_PX * aspect;
+  const displayWidth = Math.max(frameWidth, Math.min(desiredWidth, maxWidthByHeight));
+  const displayHeight = displayWidth / aspect;
+  previewCanvasStyle.value = {
+    width: `${Math.round(displayWidth)}px`,
+    height: `${Math.round(displayHeight)}px`
+  };
+  nextTick(updatePreviewScroll);
 };
 
 onMounted(drawImage);
@@ -422,8 +483,8 @@ const onPointerUp = (event: PointerEvent) => {
 
 .crop-box {
   position: absolute;
-  border: 2px solid var(--ion-color-primary);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--ion-color-primary);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.7);
   box-sizing: border-box;
   cursor: move;
 }
@@ -455,9 +516,9 @@ const onPointerUp = (event: PointerEvent) => {
 .edge-handle span {
   display: block;
   background: #ffffff;
-  border: 2px solid var(--ion-color-primary);
+  border: 1.5px solid var(--ion-color-primary);
   border-radius: 999px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 .edge-handle.top,
@@ -469,13 +530,23 @@ const onPointerUp = (event: PointerEvent) => {
   cursor: ns-resize;
 }
 
-.edge-handle.top { top: -18px; }
-.edge-handle.bottom { bottom: -18px; }
+/* Schlanke Griff-Leiste knapp außerhalb der Schnittkante, damit kein Dienstplan-Text verdeckt wird */
+.edge-handle.top {
+  top: -22px;
+  align-items: flex-start;
+  padding-top: 16px;
+}
+
+.edge-handle.bottom {
+  bottom: -22px;
+  align-items: flex-end;
+  padding-bottom: 16px;
+}
 
 .edge-handle.top span,
 .edge-handle.bottom span {
-  width: 42px;
-  height: 8px;
+  width: 30px;
+  height: 4px;
 }
 
 .edge-handle.left,
@@ -502,8 +573,8 @@ const onPointerUp = (event: PointerEvent) => {
 
 .edge-handle.left span,
 .edge-handle.right span {
-  width: 7px;
-  height: 32px;
+  width: 4px;
+  height: 24px;
 }
 
 .toolbar {
@@ -609,18 +680,66 @@ const onPointerUp = (event: PointerEvent) => {
   color: var(--ion-color-medium);
 }
 
+.preview-frame-wrap {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(var(--ion-color-medium-rgb), 0.3);
+  background: #ffffff;
+}
+
+/* Dezenter rechter Schatten-Fade als Hinweis, dass der Ausschnitt horizontal weitergeht */
+.preview-frame-wrap.scrollable:not(.at-end)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 44px;
+  background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(0, 0, 0, 0.14));
+  pointer-events: none;
+}
+
 .preview-frame {
   width: 100%;
   overflow-x: auto;
-  border-radius: 6px;
-  background: #ffffff;
-  border: 1px solid rgba(var(--ion-color-medium-rgb), 0.3);
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  cursor: grab;
+  user-select: none;
+}
+
+.preview-frame.dragging {
+  cursor: grabbing;
 }
 
 .preview-canvas {
   display: block;
-  width: 100%;
-  max-height: 110px;
-  object-fit: contain;
+  max-width: none;
+  pointer-events: none;
+}
+
+/* Verschiebe-Symbol im rechten Bildbereich zeigt sofort an, dass man horizontal draggen kann */
+.preview-drag-hint {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: rgba(var(--ion-color-primary-rgb), 0.88);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.preview-drag-hint ion-icon {
+  font-size: 18px;
 }
 </style>

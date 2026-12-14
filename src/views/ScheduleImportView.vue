@@ -114,19 +114,40 @@
           <ion-note v-if="!isOnline" class="hint warning inline-hint">
             Keine Internetverbindung – bitte verbinde dich, um den Streifen auswerten zu lassen.
           </ion-note>
-          <ion-button expand="block" :disabled="busy || !isOnline" @click="runRecognition">
+          <ion-button expand="block" :disabled="busy || recognizing || !isOnline" @click="runRecognition">
             <ion-icon slot="start" :icon="sparklesOutline"></ion-icon>
             Streifen erkennen
           </ion-button>
-          <ion-button expand="block" fill="clear" :disabled="busy" @click="reset">Anderes Bild</ion-button>
+          <ion-button expand="block" fill="clear" :disabled="busy || recognizing" @click="reset">Anderes Bild</ion-button>
         </div>
       </div>
 
-      <!-- Erkennung läuft -->
+      <!-- Laden beim Bild-Öffnen / Speichern -->
       <div v-if="busy" class="ion-padding busy">
         <p>{{ busyText }}</p>
         <ion-progress-bar type="indeterminate"></ion-progress-bar>
       </div>
+
+      <!-- Freundliches Warte-Modal während der KI-Erkennung -->
+      <ion-modal :is-open="recognizing" :backdrop-dismiss="false" class="recognition-modal">
+        <div class="recognition-dialog">
+          <div class="recognition-badge" aria-hidden="true">
+            <ion-icon :icon="sparklesOutline"></ion-icon>
+          </div>
+          <h3>Dienstplan wird gelesen</h3>
+          <div class="ping-pong-track" role="progressbar" aria-label="Erkennung läuft">
+            <div class="ping-pong-bar"></div>
+          </div>
+          <div class="quip-box" aria-live="polite">
+            <transition name="quip-fade" mode="out-in">
+              <p :key="activeQuip" class="quip-text">{{ activeQuip }}</p>
+            </transition>
+          </div>
+          <ion-button expand="block" fill="outline" color="medium" @click="cancelRecognition">
+            Abbrechen
+          </ion-button>
+        </div>
+      </ion-modal>
 
       <!-- Schritt 3: Bestätigen -->
       <div v-if="step === 'confirm' && !busy">
@@ -259,7 +280,7 @@ import { Raster, rotate90 } from '../import/raster';
 import { ImageInputError, loadImageFile, rasterToCanvas } from '../import/imageInput';
 import { CropBox, DEFAULT_CROP, exportStripJpeg } from '../import/stripCrop';
 import { formatMonthLabel, getDaysInMonth, getNextMonth } from '../import/aiPrompt';
-import { AiRecognitionError, isAiRecognitionConfigured, recognizeScheduleStrip } from '../import/aiRecognizer';
+import { AiRecognitionAbortedError, AiRecognitionError, isAiRecognitionConfigured, recognizeScheduleStrip } from '../import/aiRecognizer';
 import { DayProposal, ProposalItem, ignoreCodeIn, rematchUnknown, resolveShifts, timeMatches } from '../import/resolveShifts';
 import { ImportPlan, PlannedShift, planImport } from '../import/importPlan';
 import { normalizeShiftCode, parseShiftCode, sameShiftCode } from '../utils/shiftCodes';
@@ -283,6 +304,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('online', updateOnline);
   window.removeEventListener('offline', updateOnline);
+  cancelRecognition();
 });
 
 // ---------- Monat & Jahr (immer vorausgewählt: Folgemonat) ----------
@@ -357,15 +379,75 @@ const reset = () => {
   plan.value = null;
 };
 
-// ---------- KI-Erkennung ----------
+// ---------- KI-Erkennung & Warte-Modal ----------
 const proposals = ref<DayProposal[]>([]);
 const plan = ref<ImportPlan | null>(null);
 const applyRemovals = ref(true);
 
+const RECOGNITION_QUIPS = [
+  'Entziffere Früh-, Spät- und Nachtdienste\u00A0…',
+  'Zähle die Wochenenden ganz genau durch\u00A0…',
+  'Halte die Daumen für ein freies Wochenende\u00A0…',
+  'Brühe kurz einen virtuellen Kaffee für die Nachtschicht\u00A0…',
+  'Prüfe, ob die Nachtschicht wieder um 23:57 endet\u00A0…',
+  'Suche nach versteckten Urlaubstagen\u00A0…',
+  'Schaue genau hin, ob da eine 0 oder ein O steht\u00A0…',
+  'Bügle gedanklich die Papierfalten aus dem Plan\u00A0…',
+  'Sortiere Spalten, Kürzel und Uhrzeiten\u00A0…',
+  'Prüfe jede Spalte doppelt – von links und von rechts\u00A0…',
+  'Enträtsle eventuelle Handschrift-Notizen\u00A0…',
+  'Vergleiche die Uhrzeiten mit deinen Vorlagen\u00A0…',
+  'Mache aus Papier-Salat saubere Kalendereinträge\u00A0…',
+  'Noch einen Augenblick – fast alle Tage sind im Kasten\u00A0…'
+];
+
+const recognizing = ref(false);
+const activeQuip = ref(RECOGNITION_QUIPS[0]);
+let recognitionAbort: AbortController | null = null;
+let quipTimer: ReturnType<typeof setInterval> | null = null;
+
+const shuffleQuips = (): string[] => {
+  const list = [...RECOGNITION_QUIPS];
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+};
+
+const startQuipRotation = () => {
+  stopQuipRotation();
+  const order = shuffleQuips();
+  let idx = 0;
+  activeQuip.value = order[0];
+  quipTimer = setInterval(() => {
+    idx = (idx + 1) % order.length;
+    activeQuip.value = order[idx];
+  }, 2600);
+};
+
+const stopQuipRotation = () => {
+  if (quipTimer !== null) {
+    clearInterval(quipTimer);
+    quipTimer = null;
+  }
+};
+
+const cancelRecognition = () => {
+  stopQuipRotation();
+  if (recognitionAbort) {
+    recognitionAbort.abort();
+    recognitionAbort = null;
+  }
+  recognizing.value = false;
+};
+
 const runRecognition = async () => {
-  if (!image.value) return;
-  busy.value = true;
-  busyText.value = 'Streifen wird per KI ausgewertet …';
+  if (!image.value || recognizing.value) return;
+  const controller = new AbortController();
+  recognitionAbort = controller;
+  recognizing.value = true;
+  startQuipRotation();
   try {
     const source = rasterToCanvas(image.value);
     const strip = exportStripJpeg(source, crop.value, angle.value);
@@ -374,7 +456,8 @@ const runRecognition = async () => {
       month: selectedMonth.value,
       templates: templates.value,
       ignoreCodes: ignoreCodes.value
-    });
+    }, { signal: controller.signal });
+    if (controller.signal.aborted) return;
     proposals.value = resolveShifts(days, {
       templates: templates.value,
       ignoreCodes: ignoreCodes.value,
@@ -382,13 +465,19 @@ const runRecognition = async () => {
       month: selectedMonth.value
     });
     await refreshPlan();
+    if (controller.signal.aborted) return;
     step.value = 'confirm';
   } catch (error) {
+    if (error instanceof AiRecognitionAbortedError || controller.signal.aborted) return;
     console.error(error);
     const message = error instanceof AiRecognitionError ? error.message : 'Die KI-Erkennung ist fehlgeschlagen. Bitte erneut versuchen.';
     await toast(message, 'danger');
   } finally {
-    busy.value = false;
+    if (recognitionAbort === controller) {
+      recognitionAbort = null;
+      stopQuipRotation();
+      recognizing.value = false;
+    }
   }
 };
 
@@ -682,6 +771,110 @@ const save = async () => {
 
 .busy p {
   margin-bottom: 8px;
+}
+
+.recognition-modal {
+  --width: min(90vw, 340px);
+  --height: auto;
+  --border-radius: 18px;
+  --box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.recognition-dialog {
+  padding: 24px 20px 20px;
+  text-align: center;
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+}
+
+.recognition-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  margin-bottom: 12px;
+  background: rgba(var(--ion-color-primary-rgb), 0.14);
+  color: var(--ion-color-primary);
+}
+
+.recognition-badge ion-icon {
+  font-size: 26px;
+}
+
+.recognition-dialog h3 {
+  margin: 0 0 16px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* Hin und her wandernder Fortschrittsbalken */
+.ping-pong-track {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(var(--ion-color-primary-rgb), 0.16);
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.ping-pong-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ion-color-primary);
+  animation: ping-pong 1.25s ease-in-out infinite alternate;
+}
+
+@keyframes ping-pong {
+  from { transform: translateX(0%); }
+  to { transform: translateX(212.5%); }
+}
+
+.quip-box {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.quip-text {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--ion-color-step-700, #4d4d4d);
+}
+
+.quip-fade-enter-active,
+.quip-fade-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.quip-fade-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.quip-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping-pong-bar {
+    animation: none;
+    left: 34%;
+  }
+  .quip-fade-enter-active,
+  .quip-fade-leave-active {
+    transition: none;
+  }
 }
 
 .date-cell {
