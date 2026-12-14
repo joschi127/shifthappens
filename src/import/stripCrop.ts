@@ -90,6 +90,35 @@ export function snapRowBand(image: Raster, tapYNorm: number, current: CropBox): 
   });
 }
 
+/**
+ * Verschiebt den Streifen um eine Zeile nach oben oder unten.
+ * Bei aktivem Einrasten sucht sie die Nachbarzeile anhand der Tabellenlinien;
+ * falls dort keine klaren Linien liegen, wird einfach um eine Streifenhöhe verschoben.
+ */
+export function stepRowBand(
+  image: Raster,
+  current: CropBox,
+  direction: 'up' | 'down',
+  snap = true
+): CropBox {
+  const height = clamp(current.bottom - current.top, MIN_CROP_HEIGHT, 1);
+  const currentCenter = (current.top + current.bottom) / 2;
+  const targetY = direction === 'up'
+    ? clamp(current.top - height * 0.5, 0, 1)
+    : clamp(current.bottom + height * 0.5, 0, 1);
+
+  if (snap) {
+    const snapped = snapRowBand(image, targetY, current);
+    const snappedCenter = (snapped.top + snapped.bottom) / 2;
+    const movedInDirection = direction === 'up'
+      ? snappedCenter < currentCenter - height * 0.25
+      : snappedCenter > currentCenter + height * 0.25;
+    if (movedInDirection) return snapped;
+  }
+
+  return moveCropVertically(current, targetY);
+}
+
 function findHorizontalBorders(
   image: Raster,
   tapYNorm: number,

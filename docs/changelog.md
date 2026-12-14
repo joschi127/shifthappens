@@ -3,8 +3,9 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
-- **Dienstplan-Import, Feinschliff für Zuschnitt, Vorschau & Warte-Dialog (`StripCropper.vue`, `ScheduleImportView.vue`, `aiRecognizer.ts`):**
+- **Dienstplan-Import, Feinschliff für Zuschnitt, Vorschau & Warte-Dialog (`StripCropper.vue`, `stripCrop.ts`, `ScheduleImportView.vue`, `aiRecognizer.ts`):**
   - Dünnere, präzisere 1-px-Markierungslinie mit schlanken Griffen knapp außerhalb der Schnittkante, damit kein Dienstplan-Text dahinter verdeckt wird.
+  - Controls-Zeile entschlackt: Zoom-Buttons und Prozentanzeige entfernt (Zwei-Finger-Zoom bleibt aktiv) und stattdessen Buttons „Eine Zeile hoch“ / „Eine Zeile runter“ (`stepRowBand`) eingebaut.
   - „Ausschnitt für die Erkennung“ ca. 3× größer und knackscharf dargestellt, horizontal per Touch oder Maus-Drag scrollbar und im rechten Bildbereich mit Links/Rechts-Verschiebe-Icon kenntlich gemacht.
   - Freundliches Warte-Modal während der KI-Erkennung mit hin- und herwanderndem Fortschrittsbalken, abwechselnden lustigen Sprüchen und funktionierendem Abbrechen-Knopf (`AbortController` bricht die laufende Anfrage ab).
 - **Dienstplan-Import, Uhrzeiten als Prio 1 & Variante 6:**

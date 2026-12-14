@@ -7,7 +7,8 @@ import {
   clampCrop,
   moveCropVertically,
   resizeCropEdge,
-  snapRowBand
+  snapRowBand,
+  stepRowBand
 } from './stripCrop';
 
 describe('clampCrop', () => {
@@ -72,5 +73,38 @@ describe('snapRowBand', () => {
     const result = snapRowBand(blank, 0.7, DEFAULT_CROP);
     expect((result.top + result.bottom) / 2).toBeCloseTo(0.7, 2);
     expect(result.bottom - result.top).toBeCloseTo(DEFAULT_CROP.bottom - DEFAULT_CROP.top, 2);
+  });
+});
+
+describe('stepRowBand', () => {
+  it('springt per Hoch/Runter sauber in die nächste bzw. vorherige Tabellenzeile', () => {
+    const img = createRaster(400, 300, 250);
+    // Vier waagerechte Linien bei y = 60, 110, 160, 210 (3 Zeilen à 50 px)
+    for (const y of [60, 110, 160, 210]) {
+      for (let x = 10; x < 390; x++) {
+        const i = (y * img.width + x) * 4;
+        img.data[i] = 30; img.data[i + 1] = 30; img.data[i + 2] = 30;
+      }
+    }
+    const middle = snapRowBand(img, 135 / 300, DEFAULT_CROP);
+    const up = stepRowBand(img, middle, 'up', true);
+    expect(up.top).toBeCloseTo(60 / 300 - 0.004, 2);
+    expect(up.bottom).toBeCloseTo(110 / 300 + 0.004, 2);
+
+    const down = stepRowBand(img, middle, 'down', true);
+    expect(down.top).toBeCloseTo(160 / 300 - 0.004, 2);
+    expect(down.bottom).toBeCloseTo(210 / 300 + 0.004, 2);
+  });
+
+  it('verschiebt ohne Linien sauber um eine Streifenhöhe nach oben bzw. unten', () => {
+    const blank = createRaster(400, 300, 250);
+    const base = { top: 0.4, bottom: 0.5, left: 0, right: 1 };
+    const up = stepRowBand(blank, base, 'up', false);
+    expect(up.top).toBeCloseTo(0.3, 2);
+    expect(up.bottom).toBeCloseTo(0.4, 2);
+
+    const down = stepRowBand(blank, base, 'down', false);
+    expect(down.top).toBeCloseTo(0.5, 2);
+    expect(down.bottom).toBeCloseTo(0.6, 2);
   });
 });

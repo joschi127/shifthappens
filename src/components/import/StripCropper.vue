@@ -38,7 +38,7 @@
       </div>
     </div>
 
-    <!-- Werkzeuge: Drehen, Zoom, Zeile antippen -->
+    <!-- Werkzeuge: Drehen, Zeile hoch/runter, Zeile antippen (Zoom per Zwei-Finger-Geste) -->
     <div class="toolbar">
       <div class="tool-group">
         <ion-button fill="outline" size="small" aria-label="90 Grad gegen den Uhrzeigersinn drehen" @click="emit('rotate', 'ccw')">
@@ -50,14 +50,24 @@
       </div>
 
       <div class="tool-group">
-        <ion-button fill="outline" size="small" :disabled="zoom <= 1" aria-label="Herauszoomen" @click="stepZoom(-0.5)">
-          <ion-icon slot="icon-only" :icon="removeOutline"></ion-icon>
+        <ion-button
+          fill="outline"
+          size="small"
+          :disabled="crop.top <= 0.005"
+          aria-label="Eine Zeile hoch"
+          @click="stepRow('up')"
+        >
+          <ion-icon slot="icon-only" :icon="arrowUpOutline"></ion-icon>
         </ion-button>
-        <ion-button fill="clear" size="small" class="zoom-label" :disabled="zoom === 1 && panX === 0 && panY === 0" @click="resetView">
-          {{ Math.round(zoom * 100) }}%
-        </ion-button>
-        <ion-button fill="outline" size="small" :disabled="zoom >= MAX_ZOOM" aria-label="Hineinzoomen" @click="stepZoom(0.5)">
-          <ion-icon slot="icon-only" :icon="addOutline"></ion-icon>
+        <span class="row-step-label">Zeile</span>
+        <ion-button
+          fill="outline"
+          size="small"
+          :disabled="crop.bottom >= 0.995"
+          aria-label="Eine Zeile runter"
+          @click="stepRow('down')"
+        >
+          <ion-icon slot="icon-only" :icon="arrowDownOutline"></ion-icon>
         </ion-button>
       </div>
 
@@ -128,7 +138,7 @@
 
 <script setup lang="ts">
 import { IonButton, IonIcon } from '@ionic/vue';
-import { addOutline, refreshOutline, removeOutline, swapHorizontalOutline } from 'ionicons/icons';
+import { arrowDownOutline, arrowUpOutline, refreshOutline, swapHorizontalOutline } from 'ionicons/icons';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { Raster } from '../../import/raster';
 import { rasterToCanvas } from '../../import/imageInput';
@@ -137,7 +147,8 @@ import {
   clampCrop,
   renderStripCanvas,
   resizeCropEdge,
-  snapRowBand
+  snapRowBand,
+  stepRowBand
 } from '../../import/stripCrop';
 
 const props = defineProps<{
@@ -201,18 +212,8 @@ const clampPan = (nx: number, ny: number, z = zoom.value) => {
   };
 };
 
-const stepZoom = (delta: number) => {
-  const rect = stageRef.value?.getBoundingClientRect();
-  const nextZ = Math.max(1, Math.min(MAX_ZOOM, Math.round((zoom.value + delta) * 2) / 2));
-  if (!rect) { zoom.value = nextZ; return; }
-  // Um die Mitte des sichtbaren Ausschnitts zoomen
-  const cx = rect.width / 2;
-  const cy = rect.height / 2;
-  const ratio = nextZ / zoom.value;
-  const nextPan = clampPan(cx - (cx - panX.value) * ratio, cy - (cy - panY.value) * ratio, nextZ);
-  zoom.value = nextZ;
-  panX.value = nextPan.x;
-  panY.value = nextPan.y;
+const stepRow = (direction: 'up' | 'down') => {
+  emit('update:crop', stepRowBand(props.image, props.crop, direction, tapToSelect.value));
 };
 
 const resetView = () => {
@@ -596,9 +597,10 @@ const onPointerUp = (event: PointerEvent) => {
   transform: scaleX(-1);
 }
 
-.zoom-label {
-  min-width: 48px;
-  font-variant-numeric: tabular-nums;
+.row-step-label {
+  font-size: 0.8rem;
+  color: var(--ion-color-medium);
+  padding: 0 2px;
 }
 
 .tap-toggle {

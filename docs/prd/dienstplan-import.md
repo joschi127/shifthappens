@@ -53,8 +53,8 @@ Fünf Dummy-Dienstpläne mit erwarteten Werten liegen in [`docs/beispiele/dienst
    - **Volle Blattbreite als Standard:** Der Zuschnitt startet von ganz links bis ganz rechts (`left = 0`, `right = 1`). Der Nutzer muss am kleinen Smartphone-Bildschirm praktisch nur noch **vertikal** seine eigene Zeile treffen – kein fummeliges Zielen auf die exakte linke/rechte Spaltengrenze. Blattrand, eigene Namensspalte, Mitarbeiter-Kürzelspalte (`Kz.`), Unterzeilen-Spalte (`D/S/B/A/E`) und rechte Summenspalten werden von der KI ignoriert.
    - **Drehen (90°):** Schnelle Knöpfe zum Aufrichten von Hochkant-Fotos.
    - **Geraderichten (−10° bis +10°):** Schieberegler mit waagerechten Hilfslinien, um leicht schräg fotografierte Blätter gerade zu legen, damit keine Nachbarzeilen in den Ausschnitt rutschen.
-   - **Zoomen & Schwenken:** Zwei-Finger-Zoom (und +/−-Knöpfe) zum komfortablen Arbeiten auf kleinen Smartphone-Displays.
-   - **Zeile antippen (Standard An, ohne OCR) + Kanten nachziehen:** Ein Tipp auf die eigene Zeile schiebt den Streifen direkt auf diese Höhe und rastet auf die Grenzen der Namensspalte ein. Oben und unten lassen sich danach frei nachjustieren; links/rechts können optional hereingezogen werden (z. B. um den eigenen Namen wegzuschneiden).
+   - **Zoomen & Schwenken:** Zwei-Finger-Zoom zum komfortablen Arbeiten auf kleinen Smartphone-Displays.
+   - **Zeile antippen (Standard An, ohne OCR), Zeile hoch/runter & Kanten nachziehen:** Ein Tipp auf die eigene Zeile schiebt den Streifen direkt auf diese Höhe und rastet auf die Grenzen der Namensspalte ein; über die Buttons „Eine Zeile hoch“ / „Eine Zeile runter“ lässt sich direkt in die Nachbarzeile springen. Oben und unten lassen sich danach frei nachjustieren; links/rechts können optional hereingezogen werden (z. B. um den eigenen Namen wegzuschneiden).
    - **Datenschutz-Vorschau:** Vor dem Klick auf „Streifen erkennen“ zeigt die App exakt das ausgeschnittene Streifenbild, das an das KI-Modell gesendet wird.
 3. **KI-Erkennung über Firebase AI Logic**
    - Firebase, Vertex AI Backend (EU-Region) und App Check (reCAPTCHA Enterprise) werden erst beim Start der Erkennung geladen.
