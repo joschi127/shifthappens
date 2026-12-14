@@ -251,6 +251,19 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       }
     }
 
+    // ---------- 1b. Monatsanfang (1. Tag): Folgetag eines Nachtdienstes aus dem Vormonat ----------
+    // Beispiel: 01.12. hat "F02" mit 05:57–07:15 (2. Teil der Nachtschicht vom 30.11.)
+    if (d === 0 && hasTimes) {
+      const regularMatch = findTimeMatches(shiftTypes, (t, tol) => sameMainTimes(t, day.startTime, day.endTime, tol));
+      if (regularMatch.length === 0) {
+        const splitFromPrevMonth = findTimeMatches(shiftTypes, (t, tol) => sameSplitTimes(t, day.startTime, day.endTime, tol));
+        if (splitFromPrevMonth.length > 0) {
+          result[d].consumedByPrevious = true;
+          continue;
+        }
+      }
+    }
+
     // ---------- 2. Abwesenheitskürzel in der Dienstzeile (Pläne ohne eigene Abwesenheitszeile) ----------
     if (!ignored && !hasTimes) {
       const absenceInDuty = absenceSingles.find(s => sameEntry(s.code, code));

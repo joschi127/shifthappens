@@ -268,6 +268,29 @@ describe('Uhrzeiten als Prio 1, Kürzel als Prio 2', () => {
     expect(withoutTimes[0].items[0]).toMatchObject({ shiftTypeId: 4, spansNextDay: true, status: 'uncertain' });
     expect(withoutTimes[0].items[0].review).toContain('Monatsende');
   });
+
+  it('erkennt am 1. des Monats den Folgetag (F02, 05:57–07:15) eines Nachtdienstes aus dem Vormonat', () => {
+    const templatesWithShort = [
+      { ...base, id: 1, order: 1, name: 'früh', startTime: '07:00', endTime: '15:30', codes: ['F'] },
+      {
+        ...base, id: 4, order: 4, name: 'nacht',
+        startTime: '17:30', endTime: '00:00',
+        hasNightStandby: true, nightStandbyStartTime: '00:00', nightStandbyEndTime: '06:00',
+        isSplitShift: true, splitStartTime: '06:00', splitEndTime: '07:15',
+        codes: ['N + B + F']
+      }
+    ];
+    const r = resolveShifts(
+      [
+        day(sure('F02'), { startTime: '05:57', endTime: '07:15' }),
+        day(sure('F01'), { startTime: '07:00', endTime: '15:30' })
+      ],
+      { ...timedOpts, templates: templatesWithShort }
+    );
+    expect(r[0].consumedByPrevious).toBe(true);
+    expect(r[0].items).toEqual([]);
+    expect(r[1].items[0]).toMatchObject({ shiftTypeId: 1, status: 'ok' });
+  });
 });
 
 describe('Umgang mit unbekannten Kürzeln', () => {
