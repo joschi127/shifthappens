@@ -209,6 +209,41 @@ describe('Uhrzeiten als Prio 1, Kürzel als Prio 2', () => {
     expect(r[3].items[0]).toMatchObject({ shiftTypeId: 3, spansNextDay: true, status: 'ok' });
     expect(r[4].consumedByPrevious).toBe(true);
   });
+
+  it('gleichen 23:57/05:57 im Plan per ±5-Minuten-Toleranz mit 00:00/06:00 in der Nachtdienst-Vorlage ab (auch ohne Kürzel und mit N + B + F)', () => {
+    const realTemplatesNoCodes: ShiftType[] = [
+      { ...base, id: 2, order: 0, name: 'mittel', startTime: '10:00', endTime: '18:00' },
+      { ...base, id: 6, order: 1, name: 'tag we', startTime: '08:00', endTime: '18:00' },
+      {
+        ...base, id: 4, order: 2, name: 'nacht',
+        startTime: '17:30', endTime: '00:00',
+        hasNightStandby: true, nightStandbyStartTime: '00:00', nightStandbyEndTime: '06:00',
+        isSplitShift: true, splitStartTime: '06:00', splitEndTime: '07:15'
+      }
+    ];
+    const r1 = resolveShifts([
+      day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' }),
+      day(sure('F02'), { startTime: '05:57', endTime: '07:15' }),
+      day(sure('M01'), { startTime: '08:00', endTime: '18:00' })
+    ], { ...timedOpts, templates: realTemplatesNoCodes });
+    expect(r1[0].items[0]).toMatchObject({ shiftTypeId: 4, spansNextDay: true, status: 'ok' });
+    expect(r1[1].consumedByPrevious).toBe(true);
+    expect(r1[2].items[0]).toMatchObject({ shiftTypeId: 6, status: 'ok' });
+
+    // Mit Kurzkürzeln: mittel hat "M", tag we hat keins, nacht hat "N + B + F"
+    const realTemplatesShort = realTemplatesNoCodes.map(t =>
+      t.id === 2 ? { ...t, codes: ['M'] } : t.id === 4 ? { ...t, codes: ['N + B + F'] } : t
+    );
+    const r2 = resolveShifts([
+      day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' }),
+      day(sure('F02'), { startTime: '05:57', endTime: '07:15' }),
+      day(sure('M01'), { startTime: '08:00', endTime: '18:00' })
+    ], { ...timedOpts, templates: realTemplatesShort });
+    expect(r2[0].items[0]).toMatchObject({ shiftTypeId: 4, spansNextDay: true, status: 'ok' });
+    expect(r2[1].consumedByPrevious).toBe(true);
+    // tag we passt exakt auf 08:00–18:00; grobes Gruppen-Kürzel "M" auf mittel löst kein Fehl-?! aus
+    expect(r2[2].items[0]).toMatchObject({ shiftTypeId: 6, status: 'ok' });
+  });
 });
 
 describe('Umgang mit unbekannten Kürzeln', () => {

@@ -39,7 +39,11 @@ export function sameShiftCode(a: string, b: string): boolean {
 }
 
 // Passt ein Eintrag der Bereitschaftszeile zum Muster der Vorlage?
+// Unterstützt Wildcard ("B*"), exakte Gleichheit ("B11") sowie kurze Buchstaben-Kürzel ("B" → "B11", "RB" → "RB2").
 export function matchesStandby(pattern: string, value: string): boolean {
   if (!value) return false;
-  return isStandbyWildcard(pattern) || sameEntry(pattern, value);
+  if (isStandbyWildcard(pattern) || sameEntry(pattern, value)) return true;
+  const p = pattern.trim().toUpperCase();
+  const v = value.trim().toUpperCase();
+  return /^[A-ZÄÖÜ]+$/.test(p) && v.startsWith(p) && /^\d/.test(v.slice(p.length));
 }

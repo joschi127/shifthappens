@@ -64,11 +64,38 @@ const readValue = (cell: CellResult): { code: string; uncertain: boolean; review
     ? { code: cell.suggestion || cell.raw || '', uncertain: true, review: cell.review }
     : { code: cell.value, uncertain: false, review: cell.review };
 
-const sameMainTimes = (t: ShiftType, start?: string, end?: string) =>
-  Boolean(start && end && t.startTime === start && t.endTime === end);
+// Zirkulärer Zeitabstand in Minuten (über Mitternacht hinweg: 23:57 ↔ 00:00 = 3 Min.)
+const toMinutes = (hhmm?: string): number | null => {
+  if (!hhmm) return null;
+  const m = hhmm.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+};
 
-const sameSplitTimes = (t: ShiftType, start?: string, end?: string) =>
-  Boolean(t.isSplitShift && start && end && t.splitStartTime === start && t.splitEndTime === end);
+// Typische Dienstplan-Software druckt 23:57 statt 00:00 und 05:57 statt 06:00 (3 Min. Abweichung)
+const TIME_TOLERANCE_MINUTES = 5;
+
+const timeMatches = (expected?: string, actual?: string, tolerance = TIME_TOLERANCE_MINUTES): boolean => {
+  const a = toMinutes(expected), b = toMinutes(actual);
+  if (a === null || b === null) return false;
+  const diff = Math.abs(a - b);
+  return Math.min(diff, 1440 - diff) <= tolerance;
+};
+
+const sameMainTimes = (t: ShiftType, start?: string, end?: string, tolerance = TIME_TOLERANCE_MINUTES) =>
+  timeMatches(t.startTime, start, tolerance) && timeMatches(t.endTime, end, tolerance);
+
+const sameSplitTimes = (t: ShiftType, start?: string, end?: string, tolerance = TIME_TOLERANCE_MINUTES) =>
+  Boolean(t.isSplitShift && timeMatches(t.splitStartTime, start, tolerance) && timeMatches(t.splitEndTime, end, tolerance));
+
+// Bevorzugt exakte Zeit-Treffer (0 Min.), fällt sonst auf ±5 Min. Toleranz (z. B. 23:57 ↔ 00:00) zurück
+function findTimeMatches(
+  types: ShiftType[],
+  predicate: (t: ShiftType, tolerance: number) => boolean
+): ShiftType[] {
+  const exact = types.filter(t => predicate(t, 0));
+  return exact.length ? exact : types.filter(t => predicate(t, TIME_TOLERANCE_MINUTES));
+}
 
 /**
  * Prüft, ob ein kurzes Basis-Kürzel an der Vorlage (z. B. "F", "N", "S") zu einem Plan-Kürzel passt:
@@ -163,7 +190,7 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
       const codeCombo = comboMatch(false);
 
       const timeCombos = (hasTimes && nextHasTimes)
-        ? shiftTypes.filter(t => sameMainTimes(t, day.startTime, day.endTime) && sameSplitTimes(t, next.startTime, next.endTime))
+        ? findTimeMatches(shiftTypes, (t, tol) => sameMainTimes(t, day.startTime, day.endTime, tol) && sameSplitTimes(t, next.startTime, next.endTime, tol))
         : [];
 
       // Uhrzeiten passen eindeutig zu einer Kombi-Vorlage (oder Kürzel löst Gleichstand auf)
@@ -237,16 +264,21 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
     if (hasTimes) {
       const startTime = day.startTime!;
       const endTime = day.endTime!;
-      const timeMatches = shiftTypes.filter(t => sameMainTimes(t, startTime, endTime));
-      const matchedByCodeStrict = !ignored ? findCodeMatch(shiftSingles, code, false)?.type : undefined;
-      const matchedByCodeWithAlpha = !ignored ? findCodeMatch(shiftSingles, code, true)?.type : undefined;
+      const matchedTimes = findTimeMatches(shiftTypes, (t, tol) => sameMainTimes(t, startTime, endTime, tol));
+      const strictCodeMatch = !ignored ? findCodeMatch(shiftSingles, code, false) : undefined;
+      const alphaCodeMatch = !ignored ? findCodeMatch(shiftSingles, code, true) : undefined;
+      const matchedByCodeStrict = strictCodeMatch?.type;
+      const matchedByCodeWithAlpha = alphaCodeMatch?.type;
+      // Ein echter Kürzel-Widerspruch liegt nur vor, wenn das Plan-Kürzel EXAKT zu einer anderen Vorlage gehört
+      // (nicht, wenn eine andere Vorlage nur ein grobes 1-Buchstaben-Kürzel wie "M" hat, während "tag we" exakt auf 08:00–18:00 passt)
+      const exactOtherCodeConflict = Boolean(strictCodeMatch && !strictCodeMatch.viaShortPrefix);
 
-      if (timeMatches.length === 1) {
-        const byTime = timeMatches[0];
+      if (matchedTimes.length === 1) {
+        const byTime = matchedTimes[0];
         // Passt das Kürzel (exakt oder kurzes Basis-Kürzel wie "F" → "F01"/"FXX") zur selben Vorlage?
         const codeMatchesSame = matchedByCodeWithAlpha?.id === byTime.id;
-        // Hat die Vorlage selbst gar keine Kürzel gepflegt (und das Kürzel gehört zu keiner anderen Vorlage), direkt ohne ?! übernehmen
-        const noCodesOnTemplate = !templateHasCodes(byTime) && !matchedByCodeStrict;
+        // Hat die Vorlage selbst gar keine Kürzel gepflegt (und kein exaktes Kürzel einer anderen Vorlage widerspricht), direkt ohne ?! übernehmen
+        const noCodesOnTemplate = !templateHasCodes(byTime) && !exactOtherCodeConflict;
 
         if (codeMatchesSame || noCodesOnTemplate) {
           result[d].items.push({
@@ -287,9 +319,9 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
         continue;
       }
 
-      if (timeMatches.length > 1) {
+      if (matchedTimes.length > 1) {
         // Mehrere Vorlagen mit denselben Uhrzeiten → Kürzel löst Gleichstand auf (Prio 2, inkl. kurzes Basis-Kürzel wie "F")
-        const tieBreak = !ignored ? timeMatches.find(t => matchedByCodeWithAlpha?.id === t.id) : undefined;
+        const tieBreak = !ignored ? matchedTimes.find(t => matchedByCodeWithAlpha?.id === t.id) : undefined;
         if (tieBreak) {
           result[d].items.push({
             kind: 'duty',
