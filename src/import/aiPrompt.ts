@@ -24,6 +24,8 @@ export interface AiDayEntry {
   duty?: string | null;
   absence?: string | null;
   standby?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
   uncertain?: boolean;
   handwritten?: boolean;
   note?: string | null;
@@ -174,7 +176,7 @@ export function buildSchedulePrompt(ctx: AiPromptContext): string {
     `- RECHTS NACH TAG ${cal.daysInMonth} KOMPLETT IGNORIEREN: Direkt nach Tag ${cal.daysInMonth} können Summen-/Stundenspalten (z. B. Ist+Gut, Soll, Übertr., Dezimalzahlen wie 163,74 oder -1,25, leere Zusatzspalten) sowie Blattrand/Tisch folgen. Ignoriere sie vollständig.`,
     `- WICHTIG BEI PAPIERFALZEN: Eine helle oder dunkle Knick-/Falzlinie quer durch eine Zelle teilt diese Zelle NICHT in zwei Tage. Die Spaltenbreite bleibt gleich; ein Wochenende hat immer genau die oben genannten 1 bzw. 2 Spalten.`,
     `- DOPPELTE GEGENPRÜFUNG (VON LINKS UND VON RECHTS): Kontrolliere vor der Ausgabe unbedingt beide Enden! Zähle genau ${cal.daysInMonth} gleich breite Tagesspalten: Tag 1 (${firstWdLabel}) startet direkt nach Name/Initialen/D-S-B-A-E, Tag ${cal.daysInMonth} (${lastWdLabel}) endet direkt vor den Summenspalten bzw. am rechten Tabellenrand${lastWeekendBlock ? `, und der letzte schattierte Wochenend-Block liegt genau auf ${lastWeekendBlock}` : ''}. Wenn eine Spalte übrig bleibt oder das letzte Wochenende verschoben ist, korrigiere die Zählung vor der Ausgabe!`,
-    `- Ignoriere Uhrzeiten-Unterzeilen (z. B. 07:00, 15:30).`,
+    `- UHRZEITEN-UNTERZEILEN (falls vorhanden, typisch A = Anfang, E = Ende): Lies für jeden Tag startTime (Zeile A) und endTime (Zeile E) im 24h-Format HH:mm (z. B. "07:00", "15:30", "05:57", "23:57"). Hat der Plan keine Uhrzeiten oder ist der Tag frei, gib "" zurück.`,
     ...(codeHints.length ? [``, `BEKANNTE KÜRZEL DES NUTZERS (nur als Lesehilfe, z. B. 0 vs. O – unbekannte Kürzel bitte trotzdem exakt so ausgeben wie gedruckt):`, ...codeHints] : []),
     ``,
     `REGELN FÜR DIE AUSGABE:`,
@@ -182,9 +184,10 @@ export function buildSchedulePrompt(ctx: AiPromptContext): string {
     `2. "duty": Dienstkürzel des Tages (z. B. "F01", "S04", "N01", "F02") oder "" wenn der Tag frei/leer ist oder nur ein Strich ("-", "–") steht.`,
     `3. "absence": Abwesenheitskürzel aus der Abwesenheits-/Sonderzeile (z. B. "U", "K", "FB") oder "" wenn keines vorhanden ist. Steht ein Abwesenheitskürzel direkt in einer einzeiligen Tabelle, darf es in "absence" oder "duty" stehen.`,
     `4. "standby": Bereitschaftskürzel aus der Bereitschaftszeile (z. B. "B11", "RB") oder "" wenn leer. Achte dabei exakt auf die senkrechten Spaltenlinien: Ordne das Bereitschaftskürzel genau demselben Tag zu, in dessen Spalte es vertikal direkt unter dem zugehörigen Dienst (z. B. einem Nachtdienst wie N01/N06/N08) steht.`,
-    `5. "handwritten": true, wenn in dieser Tagesspalte etwas handschriftlich ergänzt, geändert oder durchgestrichen wurde.`,
-    `6. "uncertain": true, wenn der Tag nicht sicher lesbar ist (unscharf, abgeschnitten, stark verzerrt, durchgestrichen, handschriftlich geändert oder Spaltenzuordnung fraglich). Rate niemals stillschweigend!`,
-    `7. "note": Kurzer deutscher Hinweis nur wenn uncertain oder handwritten true ist (z. B. "Durchgestrichen", "Handschriftlich geändert", "Schwer lesbar"), sonst "".`
+    `5. "startTime" und "endTime": Start- und Endzeit des Tages aus den Unterzeilen A und E im Format HH:mm (z. B. "07:00" und "15:30"), sonst "". Achte auch hier genau auf die senkrechten Spaltenlinien.`,
+    `6. "handwritten": true, wenn in dieser Tagesspalte etwas handschriftlich ergänzt, geändert oder durchgestrichen wurde.`,
+    `7. "uncertain": true, wenn der Tag nicht sicher lesbar ist (unscharf, abgeschnitten, stark verzerrt, durchgestrichen, handschriftlich geändert oder Spaltenzuordnung fraglich). Rate niemals stillschweigend!`,
+    `8. "note": Kurzer deutscher Hinweis nur wenn uncertain oder handwritten true ist (z. B. "Durchgestrichen", "Handschriftlich geändert", "Schwer lesbar"), sonst "".`
   ].join('\n');
 }
 
@@ -192,6 +195,15 @@ const cleanCode = (value?: string | null): string => {
   const trimmed = (value ?? '').trim();
   if (!trimmed || isFreeCode(trimmed)) return '';
   return trimmed;
+};
+
+// Normiert Uhrzeiten auf HH:mm (z. B. "7:00" → "07:00"), verwirft ungültige Werte
+export const cleanTime = (value?: string | null): string => {
+  const m = (value ?? '').trim().match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m) return '';
+  const h = Number(m[1]), min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return '';
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 };
 
 /**
@@ -241,6 +253,8 @@ export function parseAiScheduleResponse(raw: string | AiScheduleResponse, daysIn
     const dutyCode = cleanCode(entry.duty);
     const absenceCode = cleanCode(entry.absence);
     const standbyCode = cleanCode(entry.standby);
+    const startTime = cleanTime(entry.startTime);
+    const endTime = cleanTime(entry.endTime);
     const handwritten = Boolean(entry.handwritten);
     const uncertain = Boolean(entry.uncertain) || handwritten;
     const note = (entry.note ?? '').trim();
@@ -255,7 +269,9 @@ export function parseAiScheduleResponse(raw: string | AiScheduleResponse, daysIn
     );
 
     const reading: DayReading = {
-      duty: toCell(dutyCode, uncertain && (Boolean(dutyCode) || !absenceCode))
+      duty: toCell(dutyCode, uncertain && (Boolean(dutyCode) || !absenceCode)),
+      ...(startTime ? { startTime } : {}),
+      ...(endTime ? { endTime } : {})
     };
 
     if (absenceCode) {

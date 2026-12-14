@@ -27,6 +27,8 @@ Generierte Dummy-Dienstpläne **ohne echte Namen** in einem gängigen Format. Si
 | `variante-5-foto-hochformat.jpg` | Echtes Foto im Hochformat (Plan um 90° gedreht), Blatt stark gewölbt: Zeilen und Spalten sind gebogen |
 | `variante-5-fotos.erwartet.json` | Ecken und Drehung der fünf echten Fotos; Werte über `basis` aus Variante 5 |
 | `erzeugung/variante-5.py` | Skript, das Variante 5 aus Variante 3 erzeugt, inkl. erwarteter Werte und Ecken (Pillow, NumPy, fester Zufalls-Seed) |
+| `variante-6-foto.jpg` | **Variante 6 (31 Tage, August 2026):** vollständig anonymisierte Version eines echten Dienstplan-Fotos (fiktive Namen/Einrichtung, echte Schichten/Uhrzeiten inkl. `F03`, `N05`, `N07`, `RB`/`RB2`, Kopfnotizen, zweites Blatt unten) |
+| `variante-6.erwartet.json` | Erwartete Werte für Variante 6 (alle 31 Tage inkl. D/S/B/A/E) |
 
 Geladen werden die erwarteten Werte in Tests über `loadReferenceRoster('variante-1')` aus `src/testing/referenceRosters.ts`.
 

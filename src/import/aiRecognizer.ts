@@ -135,6 +135,8 @@ export async function recognizeScheduleStrip(
               duty: Schema.string(),
               absence: Schema.string(),
               standby: Schema.string(),
+              startTime: Schema.string(),
+              endTime: Schema.string(),
               uncertain: Schema.boolean(),
               handwritten: Schema.boolean(),
               note: Schema.string()

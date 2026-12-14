@@ -1,7 +1,9 @@
 /**
- * Erkannte Kürzel pro Tag in Vorschläge übersetzen (PRD Dienstplan-Import, ADR 0012, 0013):
- * Kombinationen über zwei Tage zuerst (mit Bereitschaft vor ohne), dann einzelne Kürzel;
- * Abwesenheiten aus der Abwesenheitszeile; "Kürzel ohne Eintrag" erzeugen nichts.
+ * Erkannte Kürzel und Uhrzeiten pro Tag in Vorschläge übersetzen (PRD Dienstplan-Import, ADR 0012, 0013, 0016):
+ * - Hat der Plan Uhrzeiten (Zeilen A/E), haben die Uhrzeiten Vorrang (Prio 1) und das Kürzel dient als zweiter Faktor / Tie-Breaker (Prio 2).
+ * - Hat der Plan keine Uhrzeiten (z. B. einzeilige Pläne oder Abwesenheiten), erfolgt die Zuordnung wie gewohnt über das Kürzel.
+ * - Kombinationen über zwei Tage (Nachtdienste) zuerst (über Uhrzeiten oder Kürzel), dann einzelne Schichten.
+ * - Abweichungen zwischen Kürzel und Uhrzeiten werden immer transparent als „zu prüfen“ (?!) markiert.
  */
 import { ShiftType } from '../db';
 import { isStandbyWildcard, matchesStandby, parseShiftCode, sameShiftCode } from '../utils/shiftCodes';
@@ -22,6 +24,8 @@ export interface DayReading {
   duty: CellResult;
   absence?: CellResult;
   standby?: { labelled: boolean; raw: string };
+  startTime?: string;  // HH:mm aus Unterzeile A (optional)
+  endTime?: string;    // HH:mm aus Unterzeile E (optional)
 }
 
 export type ProposalStatus = 'ok' | 'uncertain' | 'unknown' | 'skipped';
@@ -33,6 +37,9 @@ export interface ProposalItem {
   status: ProposalStatus;    // ok = sicher; uncertain = bitte bestätigen; unknown = kein passendes Kürzel; skipped = diesmal nicht übernehmen
   review?: string;           // Grund für "zu prüfen" beim Speichern ohne Bestätigung
   spansNextDay?: boolean;    // Kombination: Folgetag gehört zu dieser Schicht
+  planStartTime?: string;    // im Plan gelesene Startzeit (HH:mm), falls vorhanden
+  planEndTime?: string;      // im Plan gelesene Endzeit (HH:mm), falls vorhanden
+  overrideTimes?: { startTime: string; endTime: string }; // abweichende Plan-Zeiten für diesen Tag übernehmen
 }
 
 export interface DayProposal {
@@ -57,6 +64,12 @@ const readValue = (cell: CellResult): { code: string; uncertain: boolean; review
     ? { code: cell.suggestion || cell.raw || '', uncertain: true, review: cell.review }
     : { code: cell.value, uncertain: false, review: cell.review };
 
+const sameMainTimes = (t: ShiftType, start?: string, end?: string) =>
+  Boolean(start && end && t.startTime === start && t.endTime === end);
+
+const sameSplitTimes = (t: ShiftType, start?: string, end?: string) =>
+  Boolean(t.isSplitShift && start && end && t.splitStartTime === start && t.splitEndTime === end);
+
 export function resolveShifts(days: DayReading[], options: ResolveOptions): DayProposal[] {
   const { templates, ignoreCodes, year, month } = options;
   const shiftTypes = templates.filter(t => t.kind !== 'absence');
@@ -66,6 +79,8 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
   // Einzelne Kürzel und Kombinationen je Vorlage
   const singles = (types: ShiftType[]) => types.flatMap(t => (t.codes ?? []).map(parseShiftCode)
     .filter((p): p is { type: 'single'; code: string } => p?.type === 'single').map(p => ({ code: p.code, type: t })));
+  const shiftSingles = singles(shiftTypes);
+  const absenceSingles = singles(absenceTypes);
   const combos = shiftTypes.flatMap(t => (t.codes ?? []).map(parseShiftCode)
     .filter((p): p is { type: 'combo'; first: string; standby?: string; second: string } => p?.type === 'combo').map(p => ({ ...p, type: t })))
     // spezifischste zuerst: mit konkretem Bereitschaftskürzel, mit Platzhalter, ohne
@@ -83,49 +98,216 @@ export function resolveShifts(days: DayReading[], options: ResolveOptions): DayP
     // Abwesenheit (eigene Zeile, kann zusätzlich zu einer Schicht stehen)
     if (day.absence) {
       const { code, uncertain, review } = readValue(day.absence);
-      if (code && !isIgnored(code)) result[d].items.push(itemFor('absence', code, uncertain, singles(absenceTypes), absenceTypes, byPrefix, review));
+      if (code && !isIgnored(code)) result[d].items.push(itemForCode('absence', code, uncertain, absenceSingles, absenceTypes, byPrefix, review));
     }
     if (result[d].consumedByPrevious) continue;
 
     const { code, uncertain, review } = readValue(day.duty);
-    if (!code || isIgnored(code)) {
+    const hasTimes = Boolean(day.startTime && day.endTime);
+    const ignored = !code || isIgnored(code);
+
+    if (ignored && !hasTimes) {
       if (uncertain) result[d].uncertainEmpty = true;
       continue;
     }
 
-    // Kombination über zwei Tage
+    // ---------- 1. Kombination über zwei Tage (Uhrzeiten Prio 1, Kürzel Prio 2) ----------
     const next = days[d + 1];
     if (next) {
       const nextRead = readValue(next.duty);
-      const combo = combos.find(c => sameEntry(c.first, code) && sameEntry(c.second, nextRead.code)
-        && (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw)))));
-      if (combo) {
-        const anyUncertain = uncertain || nextRead.uncertain;
-        const comboReview = review || nextRead.review || 'Unsicher erkannt – bitte prüfen';
+      const nextHasTimes = Boolean(next.startTime && next.endTime);
+      const codeCombo = (!ignored && nextRead.code && !isIgnored(nextRead.code))
+        ? combos.find(c => sameEntry(c.first, code) && sameEntry(c.second, nextRead.code)
+          && (!c.standby || (day.standby && (isStandbyWildcard(c.standby) ? day.standby.labelled : matchesStandby(c.standby, day.standby.raw)))))
+        : undefined;
+
+      const timeCombos = (hasTimes && nextHasTimes)
+        ? shiftTypes.filter(t => sameMainTimes(t, day.startTime, day.endTime) && sameSplitTimes(t, next.startTime, next.endTime))
+        : [];
+
+      // Uhrzeiten passen eindeutig zu einer Kombi-Vorlage (oder Kürzel löst Gleichstand auf)
+      const matchedTimeCombo = timeCombos.length === 1
+        ? timeCombos[0]
+        : (codeCombo && timeCombos.some(t => t.id === codeCombo.type.id) ? codeCombo.type : undefined);
+
+      if (matchedTimeCombo) {
+        const agreedWithCode = codeCombo?.type.id === matchedTimeCombo.id;
+        const anyUncertain = uncertain || nextRead.uncertain || !agreedWithCode;
+        const labelCode = agreedWithCode
+          ? [codeCombo.first, codeCombo.standby, codeCombo.second].filter(Boolean).join(' + ')
+          : [code, day.standby?.raw, nextRead.code].filter(Boolean).join(' + ') || matchedTimeCombo.name;
+        const comboReview = review || nextRead.review || (
+          agreedWithCode
+            ? 'Unsicher erkannt – bitte prüfen'
+            : `Über Uhrzeiten zugeordnet (Kürzel „${labelCode}“) – bitte prüfen`
+        );
         result[d].items.push({
-          kind: 'duty', code: [combo.first, combo.standby, combo.second].filter(Boolean).join(' + '), shiftTypeId: combo.type.id,
-          status: anyUncertain ? 'uncertain' : 'ok', spansNextDay: true,
+          kind: 'duty',
+          code: labelCode,
+          shiftTypeId: matchedTimeCombo.id,
+          status: anyUncertain ? 'uncertain' : 'ok',
+          spansNextDay: true,
+          planStartTime: day.startTime,
+          planEndTime: day.endTime,
+          ...(anyUncertain ? { review: comboReview } : {})
+        });
+        result[d + 1].consumedByPrevious = true;
+        continue;
+      }
+
+      // Rückfall über Kürzel (Prio 2), wenn keine Kombi per Uhrzeiten passte
+      if (codeCombo) {
+        const timesConflict =
+          (hasTimes && !sameMainTimes(codeCombo.type, day.startTime, day.endTime)) ||
+          (nextHasTimes && codeCombo.type.isSplitShift && !sameSplitTimes(codeCombo.type, next.startTime, next.endTime));
+        const anyUncertain = uncertain || nextRead.uncertain || timesConflict;
+        const comboReview = review || nextRead.review || (
+          timesConflict
+            ? `Uhrzeiten im Plan (${day.startTime ?? '?'}–${day.endTime ?? '?'} / ${next.startTime ?? '?'}–${next.endTime ?? '?'}) weichen von Vorlage ab – bitte prüfen`
+            : 'Unsicher erkannt – bitte prüfen'
+        );
+        result[d].items.push({
+          kind: 'duty',
+          code: [codeCombo.first, codeCombo.standby, codeCombo.second].filter(Boolean).join(' + '),
+          shiftTypeId: codeCombo.type.id,
+          status: anyUncertain ? 'uncertain' : 'ok',
+          spansNextDay: true,
+          ...(hasTimes ? { planStartTime: day.startTime, planEndTime: day.endTime } : {}),
           ...(anyUncertain ? { review: comboReview } : {})
         });
         result[d + 1].consumedByPrevious = true;
         continue;
       }
     }
-    // Abwesenheitskürzel können auch in der Dienstzeile stehen (Pläne ohne eigene Abwesenheitszeile)
-    const absenceInDuty = singles(absenceTypes).find(s => sameEntry(s.code, code));
-    result[d].items.push(absenceInDuty
-      ? itemFor('absence', code, uncertain, singles(absenceTypes), absenceTypes, byPrefix, review)
-      : itemFor('duty', code, uncertain, singles(shiftTypes), shiftTypes, byPrefix, review));
+
+    // ---------- 2. Abwesenheitskürzel in der Dienstzeile (Pläne ohne eigene Abwesenheitszeile) ----------
+    if (!ignored && !hasTimes) {
+      const absenceInDuty = absenceSingles.find(s => sameEntry(s.code, code));
+      if (absenceInDuty) {
+        result[d].items.push(itemForCode('absence', code, uncertain, absenceSingles, absenceTypes, byPrefix, review));
+        continue;
+      }
+    }
+
+    // ---------- 3. Einzelne Schicht (Uhrzeiten Prio 1, Kürzel Prio 2) ----------
+    if (hasTimes) {
+      const startTime = day.startTime!;
+      const endTime = day.endTime!;
+      const timeMatches = shiftTypes.filter(t => sameMainTimes(t, startTime, endTime));
+      const exactByCode = !ignored ? shiftSingles.find(s => sameEntry(s.code, code))?.type : undefined;
+
+      if (timeMatches.length === 1) {
+        const byTime = timeMatches[0];
+        const codeMatchesSame = exactByCode?.id === byTime.id;
+        if (codeMatchesSame) {
+          result[d].items.push({
+            kind: 'duty',
+            code,
+            shiftTypeId: byTime.id,
+            status: uncertain ? 'uncertain' : 'ok',
+            planStartTime: startTime,
+            planEndTime: endTime,
+            ...(uncertain ? { review: review || 'Unsicher erkannt – bitte prüfen' } : {})
+          });
+        } else if (exactByCode) {
+          // Bekanntes Kürzel, aber andere Uhrzeiten im Plan → Uhrzeiten-Vorlage gewinnt (Prio 1) mit Prüfhinweis
+          result[d].items.push({
+            kind: 'duty',
+            code,
+            shiftTypeId: byTime.id,
+            status: 'uncertain',
+            planStartTime: startTime,
+            planEndTime: endTime,
+            review: review || `Abweichende Uhrzeiten bei „${code}“ (${startTime}–${endTime}) – über Uhrzeiten zugeordnet`
+          });
+        } else {
+          // Unbekanntes oder fehlendes Kürzel (z. B. FXX) → eindeutig über Uhrzeiten zugeordnet
+          const displayCode = !ignored ? code : `${startTime}–${endTime}`;
+          result[d].items.push({
+            kind: 'duty',
+            code: displayCode,
+            shiftTypeId: byTime.id,
+            status: 'uncertain',
+            planStartTime: startTime,
+            planEndTime: endTime,
+            review: review || (!ignored
+              ? `Kürzel „${code}“ unbekannt – über Uhrzeiten (${startTime}–${endTime}) zugeordnet`
+              : `Über Uhrzeiten (${startTime}–${endTime}) zugeordnet – bitte prüfen`)
+          });
+        }
+        continue;
+      }
+
+      if (timeMatches.length > 1) {
+        // Mehrere Vorlagen mit denselben Uhrzeiten → Kürzel löst Gleichstand auf (Prio 2)
+        const tieBreak = !ignored ? timeMatches.find(t => exactByCode?.id === t.id) : undefined;
+        if (tieBreak) {
+          result[d].items.push({
+            kind: 'duty',
+            code,
+            shiftTypeId: tieBreak.id,
+            status: uncertain ? 'uncertain' : 'ok',
+            planStartTime: startTime,
+            planEndTime: endTime,
+            ...(uncertain ? { review: review || 'Unsicher erkannt – bitte prüfen' } : {})
+          });
+          continue;
+        }
+        // Kein Kürzel-Gleichstandsbrecher: als offen melden, Plan-Zeiten mitgeben
+        result[d].items.push({
+          kind: 'duty',
+          code: !ignored ? code : `${startTime}–${endTime}`,
+          status: 'unknown',
+          planStartTime: startTime,
+          planEndTime: endTime,
+          review: review || `Mehrere Vorlagen passen zu ${startTime}–${endTime} – bitte auswählen`
+        });
+        continue;
+      }
+
+      // Keine Vorlage passt exakt zu den Uhrzeiten (z. B. Ausnahme-F01 mit 08:00–16:00) → Rückfall auf Kürzel (Prio 2)
+      if (exactByCode) {
+        result[d].items.push({
+          kind: 'duty',
+          code,
+          shiftTypeId: exactByCode.id,
+          status: 'uncertain',
+          planStartTime: startTime,
+          planEndTime: endTime,
+          review: review || `Plan nennt ${startTime}–${endTime} (Vorlage: ${exactByCode.startTime}–${exactByCode.endTime}) – bitte prüfen`
+        });
+        continue;
+      }
+
+      // Weder Uhrzeit noch exaktes Kürzel passt → Präfix-Rückfall oder unbekannt mit Plan-Zeiten
+      if (!ignored) {
+        const item = itemForCode('duty', code, uncertain, shiftSingles, shiftTypes, byPrefix, review);
+        result[d].items.push({ ...item, planStartTime: startTime, planEndTime: endTime });
+      } else {
+        result[d].items.push({
+          kind: 'duty',
+          code: `${startTime}–${endTime}`,
+          status: 'unknown',
+          planStartTime: startTime,
+          planEndTime: endTime,
+          review: review || `Keine Vorlage für ${startTime}–${endTime} gefunden`
+        });
+      }
+      continue;
+    }
+
+    // ---------- 4. Ohne Uhrzeiten: klassische Kürzel-Auflösung ----------
+    result[d].items.push(itemForCode('duty', code, uncertain, shiftSingles, shiftTypes, byPrefix, review));
   }
   return result;
 }
 
 const rank = (standby?: string) => !standby ? 2 : isStandbyWildcard(standby) ? 1 : 0;
 
-function itemFor(kind: 'duty' | 'absence', code: string, uncertain: boolean,
-                 singles: { code: string; type: ShiftType }[], types: ShiftType[],
-                 byPrefix: (text: string, types: ShiftType[]) => ShiftType | undefined,
-                 review?: string): ProposalItem {
+function itemForCode(kind: 'duty' | 'absence', code: string, uncertain: boolean,
+                     singles: { code: string; type: ShiftType }[], types: ShiftType[],
+                     byPrefix: (text: string, types: ShiftType[]) => ShiftType | undefined,
+                     review?: string): ProposalItem {
   const exact = singles.find(s => sameEntry(s.code, code));
   if (exact) {
     return {

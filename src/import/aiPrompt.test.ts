@@ -12,16 +12,22 @@ import { resolveShifts } from './resolveShifts';
 
 const base = { color: '#000', isSplitShift: false, hasNightStandby: false, startTime: '07:00', endTime: '15:30' };
 const templates: ShiftType[] = [
-  { ...base, id: 1, order: 0, name: 'Frühdienst', codes: ['F01'] },
-  { ...base, id: 2, order: 1, name: 'Spätdienst', codes: ['S04'] },
+  { ...base, id: 1, order: 0, name: 'Frühdienst', startTime: '07:00', endTime: '15:30', codes: ['F01'] },
+  { ...base, id: 2, order: 1, name: 'Spätdienst', startTime: '13:00', endTime: '21:00', codes: ['S04'] },
   {
     ...base,
     id: 3,
     order: 2,
     name: 'Nachtdienst',
+    startTime: '17:30',
+    endTime: '23:57',
     codes: ['N01 + B11 + F02'],
     hasNightStandby: true,
-    isSplitShift: true
+    nightStandbyStartTime: '23:57',
+    nightStandbyEndTime: '05:57',
+    isSplitShift: true,
+    splitStartTime: '05:57',
+    splitEndTime: '07:15'
   },
   { ...base, id: 4, order: 3, name: 'Urlaub', kind: 'absence', codes: ['U'], startTime: '', endTime: '' }
 ];
@@ -74,18 +80,21 @@ describe('buildCalendarSummary & buildSchedulePrompt', () => {
 });
 
 describe('parseAiScheduleResponse', () => {
-  it('wandelt strukturierte JSON-Antwort inkl. Bereitschaft, Abwesenheit und Handschrift in DayReading[] um', () => {
+  it('wandelt strukturierte JSON-Antwort inkl. Uhrzeiten, Bereitschaft, Abwesenheit und Handschrift in DayReading[] um', () => {
     const json = JSON.stringify({
       days: [
-        { day: 1, duty: 'N01', absence: '', standby: 'B11', uncertain: false, handwritten: false, note: '' },
-        { day: 2, duty: 'F02', absence: '', standby: '', uncertain: false, handwritten: false, note: '' },
-        { day: 3, duty: '-', absence: 'U', standby: '', uncertain: false, handwritten: false, note: '' },
-        { day: 4, duty: 'S', absence: '', standby: '', uncertain: true, handwritten: true, note: 'Handschriftlich ersetzt' }
+        { day: 1, duty: 'N01', absence: '', standby: 'B11', startTime: '17:30', endTime: '23:57', uncertain: false, handwritten: false, note: '' },
+        { day: 2, duty: 'F02', absence: '', standby: '', startTime: '5:57', endTime: '07:15', uncertain: false, handwritten: false, note: '' },
+        { day: 3, duty: '-', absence: 'U', standby: '', startTime: '', endTime: '', uncertain: false, handwritten: false, note: '' },
+        { day: 4, duty: 'S', absence: '', standby: '', startTime: '13:00', endTime: '21:00', uncertain: true, handwritten: true, note: 'Handschriftlich ersetzt' }
       ]
     });
 
     const readings = parseAiScheduleResponse(json, 5);
     expect(readings).toHaveLength(5);
+    expect(readings[0].startTime).toBe('17:30');
+    expect(readings[1].startTime).toBe('05:57');
+    expect(readings[1].endTime).toBe('07:15');
     // Fehlender Tag 5 wird als unsicher markiert statt stillschweigend frei
     expect(readings[4].duty.uncertain).toBe(true);
 

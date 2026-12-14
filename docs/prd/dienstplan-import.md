@@ -33,6 +33,7 @@ Fünf Dummy-Dienstpläne mit erwarteten Werten liegen in [`docs/beispiele/dienst
 | **3** | **realistisch:** 5 Unterzeilen pro Person (D/S/B/A/E), farbige dreistellige Kürzel, Foto um 90° gedreht mit Falz | **Hauptfall** |
 | 4 | wie 3, mit handschriftlichen Korrekturen und Notizen | Handschrift & Prüfhinweise |
 | 5 | wie 3, echte Handyfotos (Querformat, Hochformat/gewölbt, Kopfstand, Dokumentenmodus) | Praxistest |
+| 6 | 31 Tage (August 2026), vollständig anonymisierte Version eines echten Fotos (`F03`, `N05`, `N07`, `RB`/`RB2`, Kopfnotizen, zweites Blatt unten) | Praxistest 31 Tage & Uhrzeiten |
 
 ## Unterstützte Planformate (V1)
 
@@ -61,17 +62,16 @@ Fünf Dummy-Dienstpläne mit erwarteten Werten liegen in [`docs/beispiele/dienst
      - Monat, Jahr, Tagesanzahl (28–31) sowie alle Wochentage inkl. Wochenenden (Sa/So) als Spalten-Anker (in typischen Plänen farbig hinterlegt).
      - Die hinterlegten Schichtkürzel (inkl. Kombinationen), Abwesenheitskürzel und Ignorier-Kürzel als Kontext (kein Zwang – unbekannte Kürzel werden ehrlich gemeldet).
      - Klare Regeln: Summenspalten rechts (`Ist`, `Soll`, `Übertr.`) ignorieren; leere Tage / `-` als frei melden; Handschrift, Durchstreichungen oder unleserliche Zellen als `uncertain` / `handwritten` kennzeichnen und nie raten.
-   - **Strukturierte Antwort (`responseSchema`):** JSON-Array für alle Tage des Monats (`day`, `duty`, `absence`, `standby`, `uncertain`, `handwritten`, `note`).
-4. **Kürzel auflösen** (`resolveShifts.ts`)
-   - **Exakter Vergleich** mit den Schichtkürzeln der Vorlagen, **kein Abstandsabgleich** (`S04` und `S01` sind verschiedene Schichten).
-   - **Reihenfolge:**
-     1. Kombinationen mit Bereitschaft (`N01 + B11 + F02`)
-     2. Kombinationen ohne Bereitschaft (`N01 + F02`)
-     3. Einzelne Kürzel ([ADR 0013](../adr/0013-kombinierte-schichtkuerzel-ueber-zwei-tage.md))
-   - **Abwesenheiten:** Kürzel aus der Abwesenheitszeile (`U`, `K`, `FB`) oder der Dienstzeile werden über Vorlagen der Art „Abwesenheit“ aufgelöst ([ADR 0012](../adr/0012-abwesenheiten-als-vorlagen-art.md)).
-   - **Unvollständige Kürzel** (z. B. handschriftliches `S`): Rückfall auf die erste Vorlage in Listenreihenfolge mit passendem Präfix, immer markiert als „zu prüfen“.
+   - **Strukturierte Antwort (`responseSchema`):** JSON-Array für alle Tage des Monats (`day`, `duty`, `absence`, `standby`, `startTime`, `endTime`, `uncertain`, `handwritten`, `note`).
+4. **Zuordnung: Uhrzeiten als Prio 1, Kürzel als Prio 2** (`resolveShifts.ts`)
+   - **Hat der Plan Uhrzeiten (`A`/`E`), haben die Uhrzeiten Vorrang** (weil Kürzel wie `F02` → `FXX` wechseln oder ein `F01` ausnahmsweise andere Zeiten haben kann):
+     - **Kürzel & Uhrzeiten stimmen überein:** sicher (`ok`).
+     - **Unbekanntes Kürzel (`FXX`), aber eindeutige Uhrzeiten** (auch beim Nachtdienst-Folgetag über `splitStartTime`/`splitEndTime`): wird direkt der passenden Vorlage zugeordnet und als `?!` markiert.
+     - **Bekanntes Kürzel, aber andere Uhrzeiten im Plan:** Passt eine andere Vorlage zu den Uhrzeiten, gewinnt diese (`?!`); gibt es keine passende Vorlage, greift als Rückfall das Kürzel (`?!` mit Hinweis auf die abweichenden Plan-Zeiten, die im Zuordnungs-Dialog per Tipp direkt für diesen einen Tag übernommen werden können).
+     - **Mehrere Vorlagen mit denselben Uhrzeiten:** Das Kürzel löst den Gleichstand auf (Prio 2).
+   - **Hat der Plan keine Uhrzeiten** (z. B. einzeilige Pläne wie Variante 1 oder Abwesenheiten wie `U`): klassische exakte Kürzel-Zuordnung (Kombinationen über 2 Tage vor einzelnen Kürzeln, [ADR 0013](../adr/0013-kombinierte-schichtkuerzel-ueber-zwei-tage.md), Abwesenheiten nach [ADR 0012](../adr/0012-abwesenheiten-als-vorlagen-art.md)).
    - **„Kürzel ohne Eintrag“** (`-`, `–`, `—` sowie die Ignorier-Liste) erzeugen nichts.
-   - **Unbekannte Kürzel** bleiben offen; in der Bestätigungsansicht können sie zugeordnet („Kürzel merken“), direkt als neue Vorlage angelegt, einmalig übersprungen oder dauerhaft ignoriert werden.
+   - **Unbekannte Einträge** bleiben offen; in der Bestätigungsansicht können sie zugeordnet („Kürzel merken“), direkt als neue Vorlage angelegt, einmalig übersprungen oder dauerhaft ignoriert werden.
 5. **Bestätigungsansicht & Speichern**
    - Zeigt pro Tag das Ergebnis. Unsichere oder handschriftlich geänderte Tage sind gelb hervorgehoben (`?!`) mit dem Grund (z. B. Handschrift-Hinweis der KI).
    - Korrektur per Tippen auf einen Tag.
@@ -92,7 +92,6 @@ Zwischen Oktober und Dezember 2026 wurde eine rein lokale Erkennung mit `tessera
 ## Einschränkungen in V1
 
 - Nur horizontale Pläne und volle Kalendermonate.
-- Uhrzeiten aus dem Plan werden in V1 nicht übernommen; es gelten die Zeiten der Schicht-Vorlage.
 - Erfordert eine Internetverbindung für die automatische Erkennung (Offline-Hinweis vorhanden).
 - Ein Kürzel pro Dienstzeile/Tag; Kombinationen über höchstens zwei Tage.
 

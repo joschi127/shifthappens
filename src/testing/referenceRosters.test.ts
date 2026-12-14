@@ -7,7 +7,7 @@ const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const FREE = '-';
 const isShift = (code: string) => code !== '' && code !== FREE && code !== '–';
 
-describe.each(['variante-1', 'variante-2', 'variante-3', 'variante-4', 'variante-5'])('Referenz-Dienstplan %s', (variant) => {
+describe.each(['variante-1', 'variante-2', 'variante-3', 'variante-4', 'variante-5', 'variante-6'])('Referenz-Dienstplan %s', (variant) => {
   const roster = loadReferenceRoster(variant);
 
   it('verweist auf vorhandene Bilddateien', () => {

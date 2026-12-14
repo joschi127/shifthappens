@@ -190,9 +190,22 @@
       <ion-modal :is-open="assign !== null" :initial-breakpoint="0.75" :breakpoints="[0, 0.75, 1]" @didDismiss="assign = null">
         <ion-content class="ion-padding">
           <h3>{{ assignTitle }}</h3>
+          <p v-if="assignItem?.planStartTime && assignItem?.planEndTime" class="plan-times-note">
+            Uhrzeiten im Plan: <strong>{{ assignItem.planStartTime }}–{{ assignItem.planEndTime }}</strong>
+          </p>
           <p v-if="assignItem?.review" class="review-modal-note">
             Hinweis: {{ assignItem.review }}
           </p>
+          <ion-button
+            v-if="canAdoptPlanTimes"
+            expand="block"
+            color="primary"
+            size="small"
+            class="adopt-times-btn"
+            @click="adoptPlanTimes"
+          >
+            Plan-Zeiten ({{ assignItem!.planStartTime }}–{{ assignItem!.planEndTime }}) für diesen Tag übernehmen
+          </ion-button>
           <p v-if="assignItem && isUnassigned(assignItem)" class="muted">
             Das Kürzel „{{ assignItem.code }}“ ist keiner Vorlage zugeordnet. Wähle unten eine Vorlage oder:
           </p>
@@ -394,8 +407,11 @@ const refreshPlan = async () => {
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const weekdayOf = (date: string) => WEEKDAYS[new Date(`${date}T12:00:00`).getDay()];
 const templateOf = (id?: number) => templates.value.find(t => t.id === id);
-const chipLabel = (item: ProposalItem) =>
-  item.status === 'skipped' ? `„${item.code}“ übersprungen` : templateOf(item.shiftTypeId)?.name ?? `„${item.code}“ zuordnen`;
+const chipLabel = (item: ProposalItem) => {
+  if (item.status === 'skipped') return `„${item.code}“ übersprungen`;
+  const base = templateOf(item.shiftTypeId)?.name ?? `„${item.code}“ zuordnen`;
+  return item.overrideTimes ? `${base} (${item.overrideTimes.startTime}–${item.overrideTimes.endTime})` : base;
+};
 const chipStyle = (item: ProposalItem) => {
   const color = templateOf(item.shiftTypeId)?.color;
   return color ? { borderColor: color, backgroundColor: item.kind === 'absence' ? 'transparent' : `${color}22` } : {};
@@ -412,6 +428,22 @@ const isCombo = (code: string) => parseShiftCode(code)?.type === 'combo';
 const assign = ref<{ day: number; item: number } | null>(null);
 const rememberCode = ref(true);
 const assignItem = computed(() => assign.value && assign.value.item >= 0 ? proposals.value[assign.value.day].items[assign.value.item] : null);
+const canAdoptPlanTimes = computed(() => {
+  const item = assignItem.value;
+  if (!item || !item.shiftTypeId || !item.planStartTime || !item.planEndTime) return false;
+  const tpl = templateOf(item.shiftTypeId);
+  if (!tpl || tpl.kind === 'absence') return false;
+  return tpl.startTime !== item.planStartTime || tpl.endTime !== item.planEndTime;
+});
+const adoptPlanTimes = async () => {
+  const item = assignItem.value;
+  if (!item || !item.planStartTime || !item.planEndTime) return;
+  item.overrideTimes = { startTime: item.planStartTime, endTime: item.planEndTime };
+  item.status = 'ok';
+  item.review = undefined;
+  assign.value = null;
+  await refreshPlan();
+};
 const assignTitle = computed(() => {
   if (!assign.value) return '';
   const d = proposals.value[assign.value.day].date;
@@ -430,7 +462,7 @@ const choose = async (shiftTypeId: number | null) => {
     const type = templateOf(shiftTypeId)!;
     if (item) {
       if (item.status === 'unknown' && rememberCode.value && !isCombo(item.code)) await rememberCodeAt(type, item.code);
-      Object.assign(item, { shiftTypeId, status: 'ok', kind: type.kind === 'absence' ? 'absence' : 'duty', review: undefined });
+      Object.assign(item, { shiftTypeId, status: 'ok', kind: type.kind === 'absence' ? 'absence' : 'duty', review: undefined, overrideTimes: undefined });
     } else {
       day.items.push({ kind: type.kind === 'absence' ? 'absence' : 'duty', code: (type.codes ?? [])[0] ?? type.name, shiftTypeId, status: 'ok' });
       day.uncertainEmpty = false;
@@ -705,6 +737,15 @@ const save = async () => {
   width: 100%;
   font-size: 0.8rem;
   color: var(--ion-color-warning-shade);
+}
+
+.plan-times-note {
+  margin: 4px 0 8px;
+  font-size: 0.9rem;
+}
+
+.adopt-times-btn {
+  margin-bottom: 12px;
 }
 
 .review-modal-note {

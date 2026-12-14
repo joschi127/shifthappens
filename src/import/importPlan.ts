@@ -4,6 +4,7 @@
  * selbst angelegte bleiben unangetastet (Überschneidungen werden angezeigt und standardmäßig übersprungen).
  */
 import { Shift, ShiftType } from '../db';
+import { calculateLegalPause } from '../utils/pauseCalculator';
 import { shiftFromType } from '../utils/shiftFactory';
 import { DayProposal } from './resolveShifts';
 
@@ -34,6 +35,12 @@ export function planImport(proposals: DayProposal[], templates: ShiftType[], exi
       const type = templates.find(t => t.id === item.shiftTypeId);
       if (!type) continue; // unbekannte Kürzel werden erst nach Zuordnung übernommen
       const shift = shiftFromType(type, day.date, { source: 'import', importId, now });
+      // Abweichende Plan-Zeiten für diesen einzelnen Tag übernehmen (Pause automatisch nachberechnen)
+      if (item.overrideTimes && type.kind !== 'absence') {
+        shift.startTime = item.overrideTimes.startTime;
+        shift.endTime = item.overrideTimes.endTime;
+        shift.pauseMinutes = calculateLegalPause(shift.startTime, shift.endTime);
+      }
       if (item.review) shift.review = { reason: item.review, since: now };
       // Früher importierte Schicht derselben Art am selben Tag überschreiben (gleiche ID, Importzeitpunkt bleibt)
       const previous = (importedByDate.get(day.date) ?? []).find(s => s.id !== undefined && !used.has(s.id) && (s.kind ?? 'shift') === (type.kind ?? 'shift'));

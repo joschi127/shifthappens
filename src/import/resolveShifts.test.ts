@@ -100,6 +100,71 @@ describe('planImport', () => {
   });
 });
 
+describe('Uhrzeiten als Prio 1, Kürzel als Prio 2', () => {
+  const timedTemplates: ShiftType[] = [
+    { ...base, id: 1, order: 0, name: 'Frühdienst', startTime: '07:00', endTime: '15:30', codes: ['F01'] },
+    { ...base, id: 2, order: 1, name: 'Spätdienst', startTime: '13:00', endTime: '21:00', codes: ['S04'] },
+    {
+      ...base, id: 3, order: 2, name: 'Nachtdienst', codes: ['N01 + B11 + F02'],
+      startTime: '17:30', endTime: '23:57',
+      hasNightStandby: true, nightStandbyStartTime: '23:57', nightStandbyEndTime: '05:57',
+      isSplitShift: true, splitStartTime: '05:57', splitEndTime: '07:15'
+    },
+    { ...base, id: 4, order: 3, name: 'Mitteldienst', startTime: '08:00', endTime: '18:00', codes: ['M01'] }
+  ];
+  const timedOpts = { templates: timedTemplates, ignoreCodes: [], year: 2026, month: 8 };
+
+  it('ordnen unbekanntes Kürzel (FXX) eindeutig über die Uhrzeiten zu und markieren ?!', () => {
+    const [d0] = resolveShifts([day(sure('FXX'), { startTime: '07:00', endTime: '15:30' })], timedOpts);
+    expect(d0.items[0]).toMatchObject({
+      shiftTypeId: 1,
+      status: 'uncertain',
+      planStartTime: '07:00',
+      planEndTime: '15:30'
+    });
+    expect(d0.items[0].review).toContain('FXX');
+  });
+
+  it('ordnen Nachtdienst-Kombi trotz unbekanntem Folgetag-Kürzel (FXX) über Uhrzeiten zu', () => {
+    const r = resolveShifts([
+      day(sure('N01'), { standby: { labelled: true, raw: 'B11' }, startTime: '17:30', endTime: '23:57' }),
+      day(sure('FXX'), { startTime: '05:57', endTime: '07:15' })
+    ], timedOpts);
+    expect(r[0].items[0]).toMatchObject({ shiftTypeId: 3, spansNextDay: true, status: 'uncertain' });
+    expect(r[1].consumedByPrevious).toBe(true);
+  });
+
+  it('bevorzugen bei bekanntem Kürzel mit anderen Zeiten die passende Uhrzeiten-Vorlage (Prio 1)', () => {
+    // F01 hat ausnahmsweise 08:00–18:00 → passt zu Mitteldienst (id 4)
+    const [d0] = resolveShifts([day(sure('F01'), { startTime: '08:00', endTime: '18:00' })], timedOpts);
+    expect(d0.items[0]).toMatchObject({ shiftTypeId: 4, status: 'uncertain', planStartTime: '08:00', planEndTime: '18:00' });
+    expect(d0.items[0].review).toContain('08:00–18:00');
+  });
+
+  it('fallen auf das Kürzel zurück und zeigen ?! bei abweichenden Ausnahme-Zeiten ohne eigene Vorlage', () => {
+    // F01 mit 08:00–16:00 (keine Vorlage hat 08:00–16:00)
+    const [d0] = resolveShifts([day(sure('F01'), { startTime: '08:00', endTime: '16:00' })], timedOpts);
+    expect(d0.items[0]).toMatchObject({ shiftTypeId: 1, status: 'uncertain', planStartTime: '08:00', planEndTime: '16:00' });
+    expect(d0.items[0].review).toContain('08:00–16:00');
+
+    // Plan-Zeiten übernehmen überschreibt Start/Ende und berechnet Pause neu
+    d0.items[0].overrideTimes = { startTime: '08:00', endTime: '16:00' };
+    d0.items[0].status = 'ok';
+    d0.items[0].review = undefined;
+    const plan = planImport([d0], timedTemplates, [], 'imp-override');
+    expect(plan.planned[0].shift).toMatchObject({ startTime: '08:00', endTime: '16:00', pauseMinutes: 30 });
+  });
+
+  it('nutzen das Kürzel als Tie-Breaker, wenn zwei Vorlagen dieselben Uhrzeiten haben', () => {
+    const dupTemplates: ShiftType[] = [
+      { ...base, id: 1, order: 0, name: 'Früh Station', startTime: '07:00', endTime: '15:30', codes: ['F01'] },
+      { ...base, id: 2, order: 1, name: 'Früh Büro', startTime: '07:00', endTime: '15:30', codes: ['F09'] }
+    ];
+    const [d0] = resolveShifts([day(sure('F09'), { startTime: '07:00', endTime: '15:30' })], { ...timedOpts, templates: dupTemplates });
+    expect(d0.items[0]).toMatchObject({ shiftTypeId: 2, status: 'ok' });
+  });
+});
+
 describe('Umgang mit unbekannten Kürzeln', () => {
   const read = () => resolveShifts([day(sure('Q7')), day(sure('F01')), day(sure('Q7')), day(sure('S04'))], opts);
 
