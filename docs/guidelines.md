@@ -13,7 +13,7 @@
 ## Testen
 - **Mobile First auch beim Testen:** Oberflächen werden zuerst in Smartphone-Größe geprüft (z. B. 390 × 844 bzw. 390 × 740 px), Desktop nur ergänzend. Lässt sich das Browserfenster nicht verkleinern (z. B. bei automatisierten Browser-Tests), die App über eine Seite desselben Dev-Servers in einem `<iframe>` dieser Größe laden.
 - Dabei besonders auf Touch-Bedienung, Lesbarkeit kleiner Elemente, Überhänge am Bildschirmrand und Kontraste achten.
-- Automatisierte Tests: `npm test` (schnell, bei jeder Änderung).
+- Automatisierte Tests: `npm test` (schnell, bei jeder Änderung) sowie `npm run test:ui` (headless Playwright Mobile-First-UI-Tests bei 390 × 844 px gegen `npm run build` / `vite preview`, inkl. Screenshots in `temp/`).
 - Beispiel-Dienstpläne mit erwarteten Werten liegen in `docs/beispiele/dienstplaene/` (öffentlich) bzw. `local/dienstplaene/` (privat).
 
 ## Sprache

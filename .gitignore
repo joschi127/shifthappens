@@ -67,6 +67,8 @@ browserconfig.xml
 # Nur .gitkeep wird eingecheckt, damit der Ordner existiert.
 /temp/*
 !/temp/.gitkeep
+/playwright-report/
+/test-results/
 
 # Dateien für die Texterkennung, werden vor dev/build aus node_modules kopiert (scripts/copy-tesseract-assets.mjs)
 /public/tesseract/

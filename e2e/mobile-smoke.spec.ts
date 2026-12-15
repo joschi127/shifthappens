@@ -1,0 +1,102 @@
+import { test, expect, type Page } from '@playwright/test';
+
+async function assertNoHorizontalOverflow(page: Page) {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+}
+
+test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
+  test('Kernansichten laden fehlerfrei und ohne horizontalen Überhang', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    for (const route of ['home', 'calendar', 'shift-types', 'settings']) {
+      await page.goto(route, { waitUntil: 'networkidle' });
+      await expect(page.locator('.ion-page').first()).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+    }
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Einstellungen: Kalender teilen (ICS) im Hell- und Dunkelmodus ohne Überhang', async ({ page }) => {
+    // Aktiven Abo-Zustand simulieren, damit das vollständige Teilen-Layout geprüft werden kann
+    await page.addInitScript(() => {
+      localStorage.setItem('google_connected', 'true');
+      localStorage.setItem('google_user_email', 'beispiel@example.com');
+      localStorage.setItem('calendar_share_enabled', 'true');
+      localStorage.setItem(
+        'calendar_share_url',
+        'https://firebasestorage.googleapis.com/v0/b/demo-project.firebasestorage.app/o/calendars%2Fuid123%2F0123456789abcdef0123456789abcdef.ics?alt=media'
+      );
+      localStorage.setItem('calendar_share_updated_at', '2026-12-15T19:30:00.000Z');
+      // Verhindert, dass der Backup-Toast den Screenshot überlagert
+      localStorage.setItem('google_last_sync_iso', new Date().toISOString());
+    });
+
+    await page.goto('settings', { waitUntil: 'networkidle' });
+
+    const shareHeader = page.getByText('Kalender teilen (ICS)');
+    await expect(shareHeader).toBeVisible();
+    await shareHeader.scrollIntoViewIfNeeded();
+
+    await expect(page.getByText('Abo-Link zurücksetzen')).toBeVisible();
+    await expect(page.getByText('Dienstplan als .ics exportieren')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    // Anleitung aufklappen und Screenshot im hellen Modus speichern
+    await page.getByText('Anleitung zum Abonnieren').click();
+    await expect(page.getByText('ICSx⁵')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await page.screenshot({ path: 'temp/ui-settings-share-light.png' });
+
+    // Auf Dark Mode umschalten (wie themeService.ts) und Screenshot im dunklen Modus speichern
+    await page.evaluate(() => {
+      document.documentElement.classList.add('dark');
+    });
+    await page.screenshot({ path: 'temp/ui-settings-share-dark.png' });
+  });
+
+  test('3-Tage-Backup-Warnung erscheint als gelber Toast bei veraltetem Sync', async ({ page }) => {
+    // Über /shift-types sicherstellen, dass Dexie ShiftHappensDB initialisiert hat
+    await page.goto('shift-types', { waitUntil: 'networkidle' });
+    await expect(page.locator('.ion-page').first()).toBeVisible();
+
+    await page.evaluate(async () => {
+      const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+      localStorage.setItem('google_last_sync_iso', fiveDaysAgo);
+      localStorage.removeItem('shifthappens_last_manual_export_iso');
+      localStorage.removeItem('shifthappens_backup_reminder_last_shown');
+
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ShiftHappensDB');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('shiftTypes', 'readwrite');
+          tx.objectStore('shiftTypes').add({
+            name: 'Frühdienst',
+            startTime: '07:00',
+            endTime: '15:00',
+            color: '#3880ff',
+            order: 0,
+            isSplitShift: false,
+            hasNightStandby: false
+          });
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+
+    // Auf Startseite neu laden -> Backup-Erinnerung greift nach 2,5 s
+    await page.goto('home', { waitUntil: 'networkidle' });
+    const toast = page.locator('ion-toast');
+    await expect(toast).toBeVisible({ timeout: 7000 });
+    await expect(toast).toContainText('Seit mehr als 3 Tagen kein Backup oder Sync');
+    await page.screenshot({ path: 'temp/ui-home-backup-toast.png' });
+  });
+});

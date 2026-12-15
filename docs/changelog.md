@@ -3,6 +3,9 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Headless Mobile-First-UI-Tests mit Playwright (`playwright.config.ts`, `e2e/mobile-smoke.spec.ts`, `npm run test:ui`):**
+  - `@playwright/test` als `devDependency` eingerichtet (Viewport `390 × 844`, Touch aktiviert, automatischer `vite preview`-Server).
+  - Erste Mobile-Smoke-Tests für Startseite, Kalender, Schicht-Vorlagen, Einstellungen („Kalender teilen (ICS)“ inkl. Screenshots in `temp/`) und die 3-Tage-Backup-Warnung (gelber Toast) auf fehlende JS-Fehler und horizontale Überhänge.
 - **Kalender teilen (ICS-Abo über Firebase Storage & manueller Export, [ADR 0017](adr/0017-kalender-teilen-ueber-firebase-storage.md)):**
   - **ICS-Generator (`src/utils/ics.ts` + Tests):** RFC-5545-konforme `.ics`-Erzeugung mit `VTIMEZONE Europe/Berlin`, 2-Monats-Rückblick + Zukunft, stabilen UIDs, ganztägigen Abwesenheiten (`VALUE=DATE`), geteilten Schichten, Aufteilung von Nachtschichten an Mitternacht (`23:59` / `00:00 (Fortsetzung)`) und striktem Ausschluss von Notizen.
   - **Firebase Storage + Google-Login (`src/services/calendarShareService.ts` + Tests):** Verknüpft die bestehende Google-Anmeldung ohne zweites Popup mit Firebase Auth (`GoogleAuthProvider.credential`), legt die `.ics` unter `calendars/{uid}/{32-hex-token}.ics` (`text/calendar; charset=utf-8`) ab, findet bestehende Links beim Gerätewechsel wieder und aktualisiert Änderungen entprellt im Hintergrund (inkl. Offline-Nachholen und Löschen beim Cloud-Reset).
