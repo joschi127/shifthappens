@@ -11,8 +11,9 @@ export const toggleDarkMode = () => {
 };
 
 export const applyTheme = () => {
-  // Ionic 7+ empfiehlt die Klasse auf dem documentElement (html) zu setzen
+  // Beide Klassen setzen: 'dark' für eigene Regeln in variables.css, 'ion-palette-dark' für Ionic 8 Dark-Palette
   document.documentElement.classList.toggle('dark', isDarkMode.value);
+  document.documentElement.classList.toggle('ion-palette-dark', isDarkMode.value);
 };
 
 // Initial apply

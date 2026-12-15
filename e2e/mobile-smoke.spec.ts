@@ -53,10 +53,12 @@ test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
     await assertNoHorizontalOverflow(page);
     await page.screenshot({ path: 'temp/ui-settings-share-light.png' });
 
-    // Auf Dark Mode umschalten (wie themeService.ts) und Screenshot im dunklen Modus speichern
+    // Auf Dark Mode umschalten (wie themeService.ts) und prüfen, dass ion-item nicht weiß bleibt
     await page.evaluate(() => {
-      document.documentElement.classList.add('dark');
+      document.documentElement.classList.add('dark', 'ion-palette-dark');
     });
+    const itemBg = await page.locator('ion-item').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(itemBg).not.toBe('rgb(255, 255, 255)');
     await page.screenshot({ path: 'temp/ui-settings-share-dark.png' });
   });
 

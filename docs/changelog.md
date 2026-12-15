@@ -3,6 +3,7 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Dark Mode, Ionic-8-Palette (`main.ts`, `themeService.ts`):** Offizielle Ionic-8-Dark-Palette (`@ionic/vue/css/palettes/dark.class.css` + Klasse `ion-palette-dark`) aktiviert, sodass `ion-item`-Hintergründe in `ion-list[inset]` im Dark Mode nicht mehr weiß bleiben (über Playwright-UI-Test abgesichert).
 - **Headless Mobile-First-UI-Tests mit Playwright (`playwright.config.ts`, `e2e/mobile-smoke.spec.ts`, `npm run test:ui`):**
   - `@playwright/test` als `devDependency` eingerichtet (Viewport `390 × 844`, Touch aktiviert, automatischer `vite preview`-Server).
   - Erste Mobile-Smoke-Tests für Startseite, Kalender, Schicht-Vorlagen, Einstellungen („Kalender teilen (ICS)“ inkl. Screenshots in `temp/`) und die 3-Tage-Backup-Warnung (gelber Toast) auf fehlende JS-Fehler und horizontale Überhänge.
