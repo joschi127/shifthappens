@@ -1,6 +1,6 @@
 # 0011: Kalender teilen per ICS-Datei mit öffentlichem Link im Google Drive
 
-- **Status:** Vorgeschlagen. Wird nach erfolgreichem PoC (siehe unten) auf „Angenommen“ gesetzt.
+- **Status:** Ersetzt durch [ADR 0017](0017-kalender-teilen-ueber-firebase-storage.md).
 - **Datum:** 18.10.2026
 - **Feature:** [Kalender teilen](../prd/kalender-teilen.md)
 - **Bezug:** [ADR 0005](0005-offline-first-ohne-backend.md) (kein Backend), [ADR 0008](0008-sync-ueber-google-drive-appdata.md) (Drive-Sync), [ADR 0010](0010-google-token-mit-ablaufzeit-speichern.md) (Token)

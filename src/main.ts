@@ -37,6 +37,8 @@ import './theme/variables.css';
 // Initialize Theme
 import { applyTheme } from './services/themeService';
 import { initGoogleSync } from './services/googleDriveService';
+import { initCalendarShare } from './services/calendarShareService';
+import { initBackupReminder } from './services/backupReminderService';
 applyTheme();
 
 const app = createApp(App)
@@ -46,4 +48,8 @@ const app = createApp(App)
 router.isReady().then(() => {
   app.mount('#app');
   initGoogleSync();
+  initCalendarShare();
+  initBackupReminder(() => {
+    void router.push('/settings');
+  });
 });

@@ -1,5 +1,6 @@
 import { markLocalModified } from './googleDriveService';
 import { collectBackup, isValidBackup, restoreBackup } from './backupService';
+import { markManualBackupExported } from './backupReminderService';
 
 export async function exportDatabase() {
   const data = await collectBackup(new Date().toISOString());
@@ -13,6 +14,7 @@ export async function exportDatabase() {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  markManualBackupExported();
 }
 
 export async function importDatabase(jsonString: string) {

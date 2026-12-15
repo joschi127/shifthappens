@@ -1,5 +1,6 @@
 import { db } from '../db';
-import { deleteCloudBackup, logoutFromGoogle } from './googleDriveService';
+import { deleteCloudBackup, ensureGoogleAccessToken, logoutFromGoogle } from './googleDriveService';
+import { deleteSharedCalendarOnCloudReset } from './calendarShareService';
 
 /**
  * Alle Daten und Einstellungen dieses Geräts löschen: Schichten, Vorlagen, Import-Einstellungen (IndexedDB)
@@ -16,7 +17,10 @@ import { deleteCloudBackup, logoutFromGoogle } from './googleDriveService';
  * Danach muss die App neu geladen werden, weil Dienste ihren Zustand beim Start aus dem Speicher lesen.
  */
 export async function deleteAllLocalData(options: { includeCloud?: boolean } = {}): Promise<void> {
-  if (options.includeCloud) await deleteCloudBackup();
+  if (options.includeCloud) {
+    await deleteCloudBackup();
+    await deleteSharedCalendarOnCloudReset(ensureGoogleAccessToken);
+  }
   logoutFromGoogle();
   db.close();
   await db.delete();

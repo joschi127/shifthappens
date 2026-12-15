@@ -101,6 +101,96 @@
 
       <ion-list :inset="true">
         <ion-list-header>
+          <ion-label>Kalender teilen (ICS)</ion-label>
+        </ion-list-header>
+
+        <ion-item>
+          <ion-icon slot="start" :icon="linkOutline"></ion-icon>
+          <ion-label>
+            <h2>Kalender-Abo (automatisch)</h2>
+            <p>{{ shareStatusText }}</p>
+          </ion-label>
+          <ion-button
+            v-if="!calendarShareEnabled"
+            slot="end"
+            size="small"
+            :disabled="!isConnected || !shareConfigured || calendarShareBusy"
+            @click="handleEnableShare"
+          >
+            Aktivieren
+          </ion-button>
+        </ion-item>
+
+        <template v-if="calendarShareEnabled && calendarShareUrl">
+          <ion-item>
+            <div class="share-box">
+              <ion-note class="field-help">
+                Read-only Abo-Link (nur Schichtnamen &amp; Zeiten, niemals Notizen). Wer diesen Link kennt, sieht den Plan.
+              </ion-note>
+              <div class="share-url-preview">{{ calendarShareUrl }}</div>
+              <div class="share-actions">
+                <ion-button size="small" @click="handleCopyShareUrl">
+                  <ion-icon slot="start" :icon="copyOutline"></ion-icon>
+                  Kopieren
+                </ion-button>
+                <ion-button v-if="canWebShare" size="small" fill="outline" @click="handleWebShareUrl">
+                  <ion-icon slot="start" :icon="shareSocialOutline"></ion-icon>
+                  Teilen
+                </ion-button>
+                <ion-button
+                  size="small"
+                  fill="outline"
+                  :disabled="calendarShareBusy"
+                  @click="handlePublishShareNow"
+                >
+                  <ion-icon slot="start" :icon="refreshOutline"></ion-icon>
+                  Aktualisieren
+                </ion-button>
+              </div>
+              <details class="share-guide">
+                <summary>Anleitung zum Abonnieren</summary>
+                <ul>
+                  <li><strong>Android (lokal ohne Google):</strong> App <em>ICSx⁵</em> (F-Droid / Play Store) → „+“ → Link einfügen. Erscheint schreibgeschützt in deiner Kalender-App.</li>
+                  <li><strong>mailbox.org:</strong> Im Web-Kalender → „Von URL (iCal) abonnieren“ → Link einfügen.</li>
+                  <li><strong>Apple Kalender:</strong> Kalender → „Kalender hinzufügen“ → „Kalenderabonnement“ → Link einfügen.</li>
+                  <li><strong>Google Kalender / Outlook:</strong> Im Web unter „Weitere Kalender → Per URL“ bzw. „Aus dem Web abonnieren“.</li>
+                </ul>
+              </details>
+            </div>
+          </ion-item>
+
+          <ion-item button :disabled="calendarShareBusy" @click="handleResetShareLink">
+            <ion-icon slot="start" :icon="refreshOutline"></ion-icon>
+            <ion-label>
+              <h2>Abo-Link zurücksetzen</h2>
+              <p>Löscht den alten Link und erstellt einen neuen.</p>
+            </ion-label>
+          </ion-item>
+
+          <ion-item button :disabled="calendarShareBusy" @click="handleDisableShare">
+            <ion-icon slot="start" color="danger" :icon="trashOutline"></ion-icon>
+            <ion-label color="danger">
+              <h2>Freigabe deaktivieren</h2>
+              <p>Löscht die geteilte Kalenderdatei sofort.</p>
+            </ion-label>
+          </ion-item>
+        </template>
+
+        <ion-item v-if="calendarShareError">
+          <ion-note color="danger" class="field-help">{{ calendarShareError }}</ion-note>
+        </ion-item>
+
+        <ion-item button @click="handleIcsExport">
+          <ion-icon slot="start" :icon="calendarOutline"></ion-icon>
+          <ion-label>
+            <h2>Dienstplan als .ics exportieren</h2>
+            <p>Einmalige Kalenderdatei teilen oder speichern (ohne Notizen, offline).</p>
+          </ion-label>
+        </ion-item>
+      </ion-list>
+
+      <ion-list :inset="true">
+        <ion-list-header>
           <ion-label>Datensicherung (Lokal)</ion-label>
         </ion-list-header>
 
@@ -195,7 +285,11 @@ import {
   sunny,
   syncOutline,
   refreshOutline,
-  pricetagsOutline
+  pricetagsOutline,
+  linkOutline,
+  copyOutline,
+  shareSocialOutline,
+  calendarOutline
 } from 'ionicons/icons';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { liveQuery, Subscription } from 'dexie';
@@ -222,8 +316,37 @@ import {
   loginToGoogle,
   logoutFromGoogle,
   reconnectAndSync,
-  syncNow
+  syncNow,
+  ensureGoogleAccessToken
 } from '../services/googleDriveService';
+import {
+  calendarShareEnabled,
+  calendarShareUrl,
+  calendarShareUpdatedAt,
+  calendarShareBusy,
+  calendarShareError,
+  isCalendarShareConfigured,
+  enableCalendarShare,
+  publishSharedCalendarNow,
+  resetCalendarShareLink,
+  disableCalendarShare
+} from '../services/calendarShareService';
+import { downloadOrShareIcs } from '../utils/ics';
+
+const shareConfigured = isCalendarShareConfigured();
+const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+const shareStatusText = computed(() => {
+  if (!shareConfigured) return 'In dieser App-Konfiguration nicht eingerichtet.';
+  if (!isConnected.value) return 'Voraussetzung: oben zuerst mit Google verbinden.';
+  if (!calendarShareEnabled.value) return 'Erzeugt einen read-only Abo-Link (nur Schichtnamen & Zeiten, keine Notizen).';
+  if (calendarShareUpdatedAt.value) {
+    const dt = new Date(calendarShareUpdatedAt.value);
+    const formatted = Number.isNaN(dt.getTime()) ? calendarShareUpdatedAt.value : dt.toLocaleString('de-DE');
+    return `Aktiv · zuletzt aktualisiert: ${formatted}`;
+  }
+  return 'Aktiv';
+});
 
 const connectionStatus = computed(() => {
   if (!isConnected.value) return 'Nicht verbunden';
@@ -311,6 +434,181 @@ const handleManualSync = async () => {
     color: result.success ? 'success' : 'danger'
   });
   await toast.present();
+};
+
+const handleEnableShare = async () => {
+  const loading = await loadingController.create({
+    message: 'Kalender-Abo wird eingerichtet …'
+  });
+  await loading.present();
+  try {
+    const { reusedExisting } = await enableCalendarShare(ensureGoogleAccessToken);
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: reusedExisting
+        ? 'Bestehender Abo-Link wurde übernommen und aktualisiert.'
+        : 'Kalender-Abo aktiviert.',
+      duration: 3000,
+      color: 'success'
+    });
+    await toast.present();
+  } catch {
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: calendarShareError.value || 'Aktivierung fehlgeschlagen.',
+      duration: 4000,
+      color: 'danger'
+    });
+    await toast.present();
+  }
+};
+
+const handleCopyShareUrl = async () => {
+  if (!calendarShareUrl.value) return;
+  try {
+    await navigator.clipboard.writeText(calendarShareUrl.value);
+    const toast = await toastController.create({
+      message: 'Abo-Link in die Zwischenablage kopiert.',
+      duration: 2000,
+      color: 'success'
+    });
+    await toast.present();
+  } catch {
+    const toast = await toastController.create({
+      message: 'Kopieren fehlgeschlagen – Link bitte manuell markieren.',
+      duration: 3000,
+      color: 'warning'
+    });
+    await toast.present();
+  }
+};
+
+const handleWebShareUrl = async () => {
+  if (!calendarShareUrl.value || !canWebShare) return;
+  try {
+    await navigator.share({
+      title: 'Dienstplan (Kalender-Abo)',
+      text: 'Hier ist mein aktueller Dienstplan als Kalender-Abo (read-only):',
+      url: calendarShareUrl.value
+    });
+  } catch (err: any) {
+    if (err?.name !== 'AbortError') {
+      const toast = await toastController.create({
+        message: 'Teilen fehlgeschlagen.',
+        duration: 2000,
+        color: 'danger'
+      });
+      await toast.present();
+    }
+  }
+};
+
+const handlePublishShareNow = async () => {
+  try {
+    await publishSharedCalendarNow(ensureGoogleAccessToken, false);
+    const toast = await toastController.create({
+      message: 'Geteilter Kalender wurde aktualisiert.',
+      duration: 2500,
+      color: 'success'
+    });
+    await toast.present();
+  } catch {
+    const toast = await toastController.create({
+      message: calendarShareError.value || 'Aktualisierung fehlgeschlagen.',
+      duration: 4000,
+      color: 'danger'
+    });
+    await toast.present();
+  }
+};
+
+const handleResetShareLink = async () => {
+  const alert = await alertController.create({
+    header: 'Abo-Link zurücksetzen?',
+    message: 'Der bisherige Link funktioniert danach sofort nicht mehr. Alle bestehenden Kalender-Abos müssen mit dem neuen Link neu eingerichtet werden.',
+    buttons: [
+      { text: 'Abbrechen', role: 'cancel' },
+      { text: 'Zurücksetzen', role: 'destructive' }
+    ]
+  });
+  await alert.present();
+  if ((await alert.onDidDismiss()).role !== 'destructive') return;
+
+  const loading = await loadingController.create({ message: 'Neuer Link wird erstellt …' });
+  await loading.present();
+  try {
+    await resetCalendarShareLink(ensureGoogleAccessToken);
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: 'Neuer Abo-Link wurde erstellt.',
+      duration: 3000,
+      color: 'success'
+    });
+    await toast.present();
+  } catch {
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: calendarShareError.value || 'Zurücksetzen fehlgeschlagen.',
+      duration: 4000,
+      color: 'danger'
+    });
+    await toast.present();
+  }
+};
+
+const handleDisableShare = async () => {
+  const alert = await alertController.create({
+    header: 'Freigabe deaktivieren?',
+    message: 'Die geteilte Kalenderdatei wird gelöscht. Bestehende Kalender-Abos erhalten danach keine Termine mehr.',
+    buttons: [
+      { text: 'Abbrechen', role: 'cancel' },
+      { text: 'Deaktivieren', role: 'destructive' }
+    ]
+  });
+  await alert.present();
+  if ((await alert.onDidDismiss()).role !== 'destructive') return;
+
+  const loading = await loadingController.create({ message: 'Freigabe wird beendet …' });
+  await loading.present();
+  try {
+    await disableCalendarShare(ensureGoogleAccessToken);
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: 'Kalender-Freigabe deaktiviert.',
+      duration: 2500,
+      color: 'medium'
+    });
+    await toast.present();
+  } catch {
+    await loading.dismiss().catch(() => {});
+    const toast = await toastController.create({
+      message: calendarShareError.value || 'Deaktivieren fehlgeschlagen.',
+      duration: 4000,
+      color: 'danger'
+    });
+    await toast.present();
+  }
+};
+
+const handleIcsExport = async () => {
+  try {
+    const shifts = await db.shifts.toArray();
+    const mode = await downloadOrShareIcs(shifts);
+    const toast = await toastController.create({
+      message: mode === 'shared' ? 'Dienstplan (.ics) geteilt.' : 'Dienstplan (.ics) heruntergeladen.',
+      duration: 2500,
+      color: 'success'
+    });
+    await toast.present();
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return;
+    const toast = await toastController.create({
+      message: 'ICS-Export fehlgeschlagen.',
+      duration: 2500,
+      color: 'danger'
+    });
+    await toast.present();
+  }
 };
 
 const triggerFileInput = () => {
@@ -463,6 +761,53 @@ const handleImport = async (event: Event) => {
   display: block;
   font-size: 0.8rem;
   line-height: 1.3;
+}
+
+.share-box {
+  width: 100%;
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-url-preview {
+  font-family: monospace;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ion-color-light);
+  color: var(--ion-text-color);
+  word-break: break-all;
+  user-select: all;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-guide {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--ion-color-medium-shade);
+}
+
+.share-guide summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--ion-color-primary);
+  padding: 4px 0;
+}
+
+.share-guide ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .version-text {

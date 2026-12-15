@@ -1,8 +1,8 @@
 # PRD: Kalender teilen (ICS-Abo)
 
-Ziel: Die eigenen Schichten erscheinen automatisch in beliebigen Kalender-Apps, bei mir selbst und bei anderen Personen wie Familie oder Partner. Die Lösung soll **systemunabhängig** sein: Outlook, Apple Kalender (auch nur lokal oder mit iCloud, ohne Google-Konto), Google Calendar und alle anderen Apps, die Kalender per URL abonnieren können.
+Ziel: Die eigenen Schichten erscheinen automatisch in beliebigen Kalender-Apps, bei mir selbst und bei anderen Personen wie Familie oder Partner. Die Lösung soll **systemunabhängig** sein: Android lokal ohne Google-Sync (z. B. über **ICSx⁵**), **mailbox.org**, Apple Kalender, Outlook, Google Calendar und alle anderen Apps, die Kalender per URL abonnieren können.
 
-Technischer Ansatz und Abwägung: [ADR 0011](../adr/0011-kalender-teilen-per-ics-im-drive.md) (Status: vorgeschlagen, PoC ausstehend).
+Technischer Ansatz und Abwägung: [ADR 0017](../adr/0017-kalender-teilen-ueber-firebase-storage.md) (ersetzt [ADR 0011](../adr/0011-kalender-teilen-per-ics-im-drive.md)).
 
 ## Zielgruppe
 
@@ -13,11 +13,12 @@ Alle abonnieren **denselben Link**.
 
 ## Funktionsumfang
 
-1. **Freigabe aktivieren:** in den Einstellungen unter „Kalender teilen“. Voraussetzung ist die Verbindung mit Google Drive. Die App fordert dafür zusätzlich die Berechtigung an, eigene Dateien im Drive anzulegen (`drive.file`).
-2. **Link anzeigen und weitergeben:** kopieren oder über das Teilen-Menü versenden, mit einer kurzen Anleitung zum Abonnieren in Outlook, Apple Kalender und Google Calendar.
-3. **Automatische Aktualisierung:** Nach Änderungen an Schichten wird die Datei neu geschrieben, sobald die App läuft und angemeldet ist, zusammen mit dem Drive-Sync.
-4. **Link zurücksetzen:** Die alte Datei wird gelöscht, eine neue mit neuem Link angelegt. Alle Abos müssen danach neu eingerichtet werden.
-5. **Freigabe deaktivieren:** Die Datei wird gelöscht, der Link funktioniert nicht mehr.
+1. **Freigabe aktivieren:** in den Einstellungen unter „Kalender teilen (ICS)“. Voraussetzung ist die bestehende Google-Anmeldung (ohne zusätzlichen Drive-Scope; Anmeldung an Firebase Auth erfolgt automatisch über das vorhandene Google-Token).
+2. **Link anzeigen und weitergeben:** kopieren oder über das Teilen-Menü versenden, mit einer kurzen Anleitung zum Abonnieren in Android (ICSx⁵), mailbox.org, Apple Kalender, Google Calendar und Outlook.
+3. **Automatische Aktualisierung:** Nach Änderungen an Schichten sowie beim Drive-Sync wird die `.ics`-Datei in Firebase Storage entprellt im Hintergrund neu geschrieben (dank Firebase-Refresh-Token auch ohne erneutes Login-Popup). Offline-Änderungen werden nachgeholt, sobald wieder eine Verbindung besteht.
+4. **Link zurücksetzen:** Die alte Datei wird gelöscht (sofort 404), eine neue mit neuem 128-Bit-Token angelegt. Alle Abos müssen danach neu eingerichtet werden.
+5. **Freigabe deaktivieren:** Die Datei wird sofort gelöscht, der Link funktioniert nicht mehr.
+6. **Einmaliger manueller `.ics`-Export:** Offline nutzbarer Export (Teilen-Menü oder Download) auf Basis desselben Generators.
 
 ## Inhalt der Termine
 
@@ -43,7 +44,7 @@ Alle abonnieren **denselben Link**.
 
 - Schreiben in Kalender bestimmter Anbieter, z. B. über die Google Calendar API. Das wurde verworfen, weil es nicht systemunabhängig ist.
 - Mehrere Links pro Empfänger mit einzelnem Widerruf.
-- Einmaliger manueller Export als Zwischenlösung. Er kann später als Ergänzung kommen, der Generator wäre wiederverwendbar.
+- Freigabe ohne Google-Login (anonyme Sitzungen könnten bei Gerätewechsel/Cache-Verlust verwaiste Dateien hinterlassen).
 
 ## Bekannte Einschränkungen (akzeptiert)
 
@@ -52,8 +53,7 @@ Alle abonnieren **denselben Link**.
 
 ## Umsetzungsschritte
 
-1. **PoC** (siehe ADR 0011): Datei mit Freigabe „Jeder mit dem Link“ im Drive anlegen und das Abo in Google Calendar, Apple Kalender (iPhone ohne Google-Konto) und Outlook prüfen.
-2. ICS-Generator (`src/utils/ics.ts`) mit Tests.
-3. Drive-Anbindung: Datei anlegen und aktualisieren, Freigabe setzen, Link zurücksetzen und löschen.
-4. Einstellungen „Kalender teilen“ mit Anleitung.
-5. Doku: README und Datenschutzhinweis.
+1. ~~ICS-Generator (`src/utils/ics.ts`) inkl. `VTIMEZONE Europe/Berlin`, Mitternachts-Aufteilung, Abwesenheiten und Unit-Tests~~ *(umgesetzt)*.
+2. ~~Firebase-Storage-Anbindung (`src/services/calendarShareService.ts`) mit Google-Auth-Verknüpfung, stabiler URL über Gerätewechsel hinweg, Hintergrund-Update, Zurücksetzen und Löschen~~ *(umgesetzt)*.
+3. ~~Einstellungen „Kalender teilen (ICS)“ mit Abo-Link, Teilen/Kopieren, Anleitung (Android ICSx⁵, mailbox.org, Apple, Google/Outlook) und manuellem `.ics`-Export~~ *(umgesetzt)*.
+4. Einmaliges Setup in der Firebase Console (Authentication Google + Storage EU-Region + Security Rules + `VITE_FIREBASE_STORAGE_BUCKET`) und Live-Test mit ICSx⁵ & mailbox.org *(offen)*.

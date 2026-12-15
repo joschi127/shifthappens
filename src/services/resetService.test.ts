@@ -2,7 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const logout = vi.fn();
 const deleteCloud = vi.fn();
-vi.mock('./googleDriveService', () => ({ logoutFromGoogle: () => logout(), deleteCloudBackup: () => deleteCloud() }));
+const ensureToken = vi.fn().mockResolvedValue('tok');
+const deleteSharedCalendar = vi.fn();
+vi.mock('./googleDriveService', () => ({
+  logoutFromGoogle: () => logout(),
+  deleteCloudBackup: () => deleteCloud(),
+  ensureGoogleAccessToken: () => ensureToken()
+}));
+vi.mock('./calendarShareService', () => ({
+  deleteSharedCalendarOnCloudReset: (fn: any) => deleteSharedCalendar(fn)
+}));
 
 // Minimaler Speicher-Ersatz für localStorage/sessionStorage in Node
 const memoryStorage = () => {
@@ -38,9 +47,10 @@ describe('deleteAllLocalData', () => {
   });
 
   it('löscht auf Wunsch zuerst die Drive-Sicherung', async () => {
-    deleteCloud.mockClear(); logout.mockClear();
+    deleteCloud.mockClear(); logout.mockClear(); deleteSharedCalendar.mockClear();
     await deleteAllLocalData({ includeCloud: true });
     expect(deleteCloud).toHaveBeenCalledTimes(1);
+    expect(deleteSharedCalendar).toHaveBeenCalledTimes(1);
     expect(logout).toHaveBeenCalledTimes(1);
     await db.open();
     expect(await db.shifts.count()).toBe(0);

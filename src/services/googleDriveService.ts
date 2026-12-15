@@ -1,6 +1,12 @@
 import { ref } from 'vue';
 import { collectBackup, isValidBackup, restoreBackup } from './backupService';
 import { alertController, loadingController, toastController } from '@ionic/vue';
+import {
+  publishSharedCalendarNow,
+  scheduleCalendarSharePublish,
+  signOutCalendarShareLocally,
+  syncFirebaseAuthWithGoogleToken
+} from './calendarShareService';
 
 const CLIENT_ID_KEY = 'google_client_id';
 const AUTO_SYNC_KEY = 'google_auto_sync';
@@ -51,6 +57,7 @@ function storeToken(response: any) {
   localStorage.setItem(TOKEN_EXPIRES_AT_KEY, String(Date.now() + expiresInMs - TOKEN_EXPIRY_BUFFER_MS));
   needsReauth.value = false;
   reauthHintShown = false;
+  void syncFirebaseAuthWithGoogleToken(response.access_token);
 }
 
 function clearToken() {
@@ -103,6 +110,24 @@ export function setAutoSync(enabled: boolean) {
 
 export function markLocalModified() {
   localStorage.setItem(LOCAL_MODIFIED_KEY, new Date().toISOString());
+  scheduleCalendarSharePublish();
+}
+
+/**
+ * Liefert ein gültiges Google-OAuth-Zugriffstoken oder stößt (nach Nutzeraktion) eine Anmeldung an.
+ * Wird u. a. für die einmalige Verknüpfung mit Firebase Auth beim Kalender-Teilen verwendet.
+ */
+export async function ensureGoogleAccessToken(): Promise<string | null> {
+  const existing = getValidToken();
+  if (existing) return existing;
+  const ok = await loginToGoogle();
+  return ok ? getValidToken() : null;
+}
+
+/** Zeitstempel des letzten erfolgreichen Google-Drive-Syncs in Millisekunden (0 = noch nie). */
+export function getLastSyncTimestampMs(): number {
+  const raw = localStorage.getItem(LAST_SYNC_ISO_KEY) || localStorage.getItem(LAST_SYNC_TIME_KEY);
+  return parseLastSyncTime(raw);
 }
 
 export async function initGoogleAuth(): Promise<boolean> {
@@ -227,6 +252,7 @@ export function logoutFromGoogle() {
   stopAutoSyncTimer();
   localStorage.removeItem(CONNECTED_KEY);
   localStorage.removeItem(USER_EMAIL_KEY);
+  void signOutCalendarShareLocally();
 }
 
 /**
@@ -348,6 +374,9 @@ function updateSyncStatus(direction: string) {
   localStorage.setItem(LAST_SYNC_ISO_KEY, isoStr);
   localStorage.setItem(LAST_SYNC_DIR_KEY, direction);
   localStorage.removeItem(LOCAL_MODIFIED_KEY);
+  if (direction !== 'Synchronisiert') {
+    void publishSharedCalendarNow(undefined, true);
+  }
 }
 
 export async function syncNow(manual = true): Promise<{ success: boolean; message: string }> {
