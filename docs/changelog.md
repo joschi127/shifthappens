@@ -3,6 +3,10 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Dienstplan-Import & Kalender-Detailansicht, vereinfachte Konfliktbehandlung (`importPlan.ts`, `ScheduleImportView.vue`, `CalendarView.vue`):**
+  - Neue Option bei der Monatsauswahl: *„Alle vorhandenen Einträge für diesen Monat überschreiben“* mit sofortigem Bestätigungsdialog (*„Bist du sicher? Das löscht beim Speichern alle vorhandenen Daten für \<Monat Jahr\>!“*).
+  - Ohne diese Option werden importierte Schichten bei vorhandenen manuellen Einträgen nun **zusätzlich** übernommen, begleitet von einem klaren gelben Warnhinweis statt einer Einzel-Checkbox pro Tag.
+  - In der Kalender-Detailansicht wird die Herkunft jeder Schicht platzsparend direkt in der Zeitzeile angezeigt (`· Importiert` / `· Manuell`).
 - **iOS-Fixes beim Dienstplan-Import (`index.html`, `StripCropper.vue`, `ScheduleImportView.vue`):**
   - Versehentlichen Seiten-Zoom auf iOS Safari beim Zuschneiden unterbunden (`maximum-scale=1.0, user-scalable=no`, `touch-action: manipulation` sowie non-passive `gesture*`- und Multi-Touch-Listener auf dem Cropper).
   - Fortschrittsbalken im Warte-Modal pulsiert bei iOS *„Bewegung reduzieren“* (`prefers-reduced-motion: reduce`) nun sanft statt eingefroren in der Mitte stehen zu bleiben; Standard-Animation nutzt `translate3d`.

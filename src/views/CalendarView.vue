@@ -74,8 +74,8 @@
                   {{ shift.name }}
                   <span v-if="shift.review" class="review-badge" :title="shift.review.reason">?!</span>
                 </h2>
-                <p v-if="isAbsence(shift)">Ganztägig (Abwesenheit)</p>
-                <p v-else>{{ shift.startTime }} - {{ shift.endTime }} <span v-if="shift.isSplitShift">/ {{ shift.splitStartTime }} - {{ shift.splitEndTime }}</span></p>
+                <p v-if="isAbsence(shift)">Ganztägig (Abwesenheit) · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
+                <p v-else>{{ shift.startTime }} - {{ shift.endTime }} <span v-if="shift.isSplitShift">/ {{ shift.splitStartTime }} - {{ shift.splitEndTime }}</span> · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
                 <p v-if="shift.review" class="review-reason">{{ shift.review.reason }}</p>
               </ion-label>
               <ion-button v-if="shift.review" slot="end" size="small" color="warning" @click.stop="markReviewed(shift)">
@@ -289,6 +289,8 @@ const updateCellWidth = () => {
     }
   });
 };
+
+const shiftOriginLabel = (shift: Shift): string => (shift.source === 'import' ? 'Importiert' : 'Manuell');
 
 const selectedDayShifts = computed(() => {
   if (!selectedDate.value || !shifts.value) return [];

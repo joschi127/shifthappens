@@ -33,6 +33,16 @@
               </ion-select-option>
             </ion-select>
           </ion-item>
+          <ion-item>
+            <ion-toggle
+              :checked="overwriteMonth"
+              label-placement="start"
+              justify="space-between"
+              @ionChange="onToggleOverwriteMonth"
+            >
+              <span class="overwrite-toggle-label">Alle vorhandenen Einträge für diesen Monat überschreiben</span>
+            </ion-toggle>
+          </ion-item>
         </ion-list>
 
         <ion-note v-if="!isOnline" class="hint warning">
@@ -151,6 +161,9 @@
 
       <!-- Schritt 3: Bestätigen -->
       <div v-if="step === 'confirm' && !busy">
+        <ion-note v-if="overwriteMonth" class="hint warning confirm-overwrite-hint">
+          Achtung: Beim Speichern werden alle vorhandenen Einträge für <strong>{{ monthLabel }}</strong> gelöscht und durch diesen Plan ersetzt.
+        </ion-note>
         <p class="ion-padding-horizontal step-text">
           <strong>{{ monthLabel }}</strong> – bitte prüfen. Gelb markierte Tage sind unsicher oder handschriftlich geändert:
           antippen und bestätigen oder korrigieren. Unbestätigte werden mit „?!“ gespeichert.
@@ -188,10 +201,8 @@
               <div v-for="(note, nIdx) in reviewNotesOf(day)" :key="'r' + nIdx" class="review-note">
                 {{ note }}
               </div>
-              <div v-for="conflict in conflictsOf(day.date)" :key="conflict.shift.date + conflict.shift.name" class="conflict">
-                <ion-checkbox :checked="conflict.include" label-placement="end" @ionChange="conflict.include = $event.detail.checked">
-                  Manuell angelegte Schicht „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ vorhanden – trotzdem hinzufügen?
-                </ion-checkbox>
+              <div v-for="conflict in conflictsOf(day.date)" :key="conflict.shift.date + conflict.shift.name" class="conflict-warning">
+                Hinweis: „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ ist bereits manuell eingetragen – wird zusätzlich importiert.
               </div>
               <div v-for="replaced in manuallyChangedOf(day.date)" :key="'m' + replaced.shift.date" class="conflict muted">
                 Von Hand geänderte importierte Schicht wird überschrieben.
@@ -201,7 +212,7 @@
           </ion-item>
         </ion-list>
 
-        <div v-if="plan && plan.removals.length" class="ion-padding-horizontal removals-row">
+        <div v-if="!overwriteMonth && plan && plan.removals.length" class="ion-padding-horizontal removals-row">
           <ion-checkbox :checked="applyRemovals" label-placement="end" @ionChange="applyRemovals = $event.detail.checked">
             {{ plan.removals.length }} früher importierte Schicht(en) fehlen in dieser Fassung und werden entfernt
           </ion-checkbox>
@@ -272,7 +283,7 @@
 <script setup lang="ts">
 import {
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton, IonButton, IonIcon,
-  IonList, IonItem, IonLabel, IonNote, IonSelect, IonSelectOption, IonProgressBar, IonModal, IonCheckbox,
+  IonList, IonItem, IonLabel, IonNote, IonSelect, IonSelectOption, IonProgressBar, IonModal, IonCheckbox, IonToggle,
   toastController, alertController, onIonViewWillEnter
 } from '@ionic/vue';
 import { addOutline, cameraOutline, chevronDownOutline, imageOutline, informationCircleOutline, sparklesOutline } from 'ionicons/icons';
@@ -324,6 +335,34 @@ const yearOptions = Array.from({ length: 4 }, (_, i) => baseYear - 1 + i);
 const monthKey = computed(() => `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`);
 const monthLabel = computed(() => formatMonthLabel(selectedYear.value, selectedMonth.value));
 const daysInMonth = computed(() => getDaysInMonth(selectedYear.value, selectedMonth.value));
+const overwriteMonth = ref(false);
+
+const onToggleOverwriteMonth = async (event: CustomEvent) => {
+  const checked = Boolean(event.detail.checked);
+  if (!checked) {
+    overwriteMonth.value = false;
+    return;
+  }
+  if (overwriteMonth.value) return;
+  const alert = await alertController.create({
+    header: 'Alle Einträge überschreiben?',
+    message: `Bist du sicher? Das löscht beim Speichern alle vorhandenen Daten für ${monthLabel.value}!`,
+    buttons: [
+      { text: 'Abbrechen', role: 'cancel' },
+      { text: 'Ja, überschreiben', role: 'destructive', cssClass: 'alert-button-danger' }
+    ]
+  });
+  await alert.present();
+  const { role } = await alert.onDidDismiss();
+  if (role === 'destructive') {
+    overwriteMonth.value = true;
+  } else {
+    overwriteMonth.value = false;
+    // Ionic-Toggle visuell zurücksetzen, da das DOM-Element bereits auf checked gesprungen ist
+    const toggleEl = event.target as (HTMLElement & { checked: boolean }) | null;
+    if (toggleEl) toggleEl.checked = false;
+  }
+};
 
 // ---------- Einstellungen und Vorlagen ----------
 const templates = ref<ShiftType[]>([]);
@@ -497,9 +536,16 @@ const runRecognition = async () => {
 const refreshPlan = async () => {
   const existing = await db.shifts.where('date').startsWith(monthKey.value).toArray();
   const previous = plan.value;
-  plan.value = planImport(proposals.value, templates.value, existing, previous?.importId ?? `import-${Date.now()}`);
-  // Entscheidungen zu Konflikten beibehalten
-  if (previous) for (const p of plan.value.planned) {
+  plan.value = planImport(
+    proposals.value,
+    templates.value,
+    existing,
+    previous?.importId ?? `import-${Date.now()}`,
+    undefined,
+    { overwriteMonth: overwriteMonth.value }
+  );
+  // Entscheidungen zu manuell geänderten importierten Schichten beibehalten
+  if (previous && !overwriteMonth.value) for (const p of plan.value.planned) {
     const old = previous.planned.find(o => o.shift.date === p.shift.date && o.shift.shiftTypeId === p.shift.shiftTypeId);
     if (old) p.include = old.include;
   }
@@ -650,11 +696,16 @@ const save = async () => {
   try {
     const current = plan.value;
     await db.transaction('rw', db.shifts, async () => {
+      if (overwriteMonth.value && current.removals.length) {
+        await db.shifts.bulkDelete(current.removals.map(s => s.id!));
+      }
       for (const p of current.planned) {
         if (!p.include) continue;
         await db.shifts.put(JSON.parse(JSON.stringify(p.shift)));
       }
-      if (applyRemovals.value) await db.shifts.bulkDelete(current.removals.map(s => s.id!));
+      if (!overwriteMonth.value && applyRemovals.value) {
+        await db.shifts.bulkDelete(current.removals.map(s => s.id!));
+      }
     });
     markLocalModified();
     const count = current.planned.filter(p => p.include).length;
@@ -1026,6 +1077,28 @@ const save = async () => {
 .conflict {
   width: 100%;
   font-size: 0.85rem;
+}
+
+.conflict-warning {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(var(--ion-color-warning-rgb), 0.16);
+  border-left: 3px solid var(--ion-color-warning);
+  color: var(--ion-text-color);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.overwrite-toggle-label {
+  white-space: normal;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.confirm-overwrite-hint {
+  margin: 12px 16px 4px;
 }
 
 .muted {

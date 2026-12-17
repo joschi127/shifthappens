@@ -84,7 +84,7 @@ describe('planImport', () => {
     expect(plan.removals).toEqual([]);
   });
 
-  it('überschreibt früher importierte Schichten, entfernt entfallene und lässt manuelle unangetastet', () => {
+  it('überschreibt früher importierte Schichten, entfernt entfallene und importiert bei manuellen zusätzlich mit Hinweis', () => {
     const existing = [
       { id: 10, date: '2026-11-01', kind: 'shift', source: 'import', importedAt: 'alt', lastChangeBy: 'manual', name: 'Spät', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false },
       { id: 11, date: '2026-11-03', kind: 'shift', source: 'import', name: 'Früh', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false },
@@ -95,8 +95,20 @@ describe('planImport', () => {
     const first = plan.planned[0];
     expect(first.shift).toMatchObject({ id: 10, importedAt: 'alt', shiftTypeId: 1 });
     expect(first.manuallyChanged).toBe(true);
-    expect(plan.planned[1]).toMatchObject({ include: false, manualConflicts: [expect.objectContaining({ id: 12 })] });
+    expect(plan.planned[1]).toMatchObject({ include: true, manualConflicts: [expect.objectContaining({ id: 12 })] });
     expect(plan.removals.map(s => s.id)).toEqual([11]);
+  });
+
+  it('ersetzt mit overwriteMonth alle bestehenden Einträge des Monats (inkl. manueller), lässt andere Monate unberührt', () => {
+    const existing = [
+      { id: 10, date: '2026-11-01', kind: 'shift', source: 'import', name: 'Spät', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false },
+      { id: 12, date: '2026-11-02', kind: 'shift', source: 'manual', name: 'Eigene', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false },
+      { id: 13, date: '2026-12-01', kind: 'shift', source: 'manual', name: 'Anderer Monat', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false }
+    ] as const;
+    const plan = planImport(proposals, templates, existing as any, 'imp-3', '2026-10-18T10:00:00.000Z', { overwriteMonth: true });
+    expect(plan.removals.map(s => s.id)).toEqual([10, 12]);
+    expect(plan.planned).toHaveLength(2);
+    expect(plan.planned.every(p => p.include && p.manualConflicts.length === 0 && p.shift.id === undefined)).toBe(true);
   });
 });
 

@@ -1,7 +1,8 @@
 /**
  * Abgleich der Vorschläge mit vorhandenen Schichten (ADR 0014):
- * früher importierte Schichten des Monats werden überschrieben bzw. entfernt,
- * selbst angelegte bleiben unangetastet (Überschneidungen werden angezeigt und standardmäßig übersprungen).
+ * - Standard (`overwriteMonth = false`): früher importierte Schichten des Monats werden überschrieben bzw. entfernt;
+ *   selbst angelegte bleiben unangetastet, neue Schichten werden zusätzlich eingetragen (`include: true`, Hinweis via `manualConflicts`).
+ * - Mit `overwriteMonth = true`: alle bestehenden Schichten des Monats (inkl. manueller) werden beim Speichern ersetzt.
  */
 import { Shift, ShiftType } from '../db';
 import { calculateLegalPause } from '../utils/pauseCalculator';
@@ -22,11 +23,28 @@ export interface ImportPlan {
   removals: Shift[];         // früher importierte Schichten, die in der neuen Fassung fehlen
 }
 
-export function planImport(proposals: DayProposal[], templates: ShiftType[], existing: Shift[], importId: string, now = new Date().toISOString()): ImportPlan {
+export interface PlanImportOptions {
+  /** Löscht beim Speichern alle vorhandenen Schichten des Monats (auch manuelle) und ersetzt sie durch den Import. */
+  overwriteMonth?: boolean;
+}
+
+export function planImport(
+  proposals: DayProposal[],
+  templates: ShiftType[],
+  existing: Shift[],
+  importId: string,
+  now = new Date().toISOString(),
+  options: PlanImportOptions = {}
+): ImportPlan {
+  const overwriteMonth = Boolean(options.overwriteMonth);
   const month = proposals[0]?.date.slice(0, 7) ?? '';
   const inMonth = existing.filter(s => s.date.startsWith(month));
   const importedByDate = new Map<string, Shift[]>();
-  for (const s of inMonth.filter(s => s.source === 'import')) importedByDate.set(s.date, [...(importedByDate.get(s.date) ?? []), s]);
+  if (!overwriteMonth) {
+    for (const s of inMonth.filter(s => s.source === 'import')) {
+      importedByDate.set(s.date, [...(importedByDate.get(s.date) ?? []), s]);
+    }
+  }
   const used = new Set<number>();
 
   const planned: PlannedShift[] = [];
@@ -42,6 +60,12 @@ export function planImport(proposals: DayProposal[], templates: ShiftType[], exi
         shift.pauseMinutes = calculateLegalPause(shift.startTime, shift.endTime);
       }
       if (item.review) shift.review = { reason: item.review, since: now };
+
+      if (overwriteMonth) {
+        planned.push({ shift, manualConflicts: [], include: true });
+        continue;
+      }
+
       // Früher importierte Schicht derselben Art am selben Tag überschreiben (gleiche ID, Importzeitpunkt bleibt)
       const previous = (importedByDate.get(day.date) ?? []).find(s => s.id !== undefined && !used.has(s.id) && (s.kind ?? 'shift') === (type.kind ?? 'shift'));
       if (previous?.id !== undefined) {
@@ -49,12 +73,15 @@ export function planImport(proposals: DayProposal[], templates: ShiftType[], exi
         Object.assign(shift, { id: previous.id, importedAt: previous.importedAt ?? now, createdAt: previous.createdAt ?? now });
       }
       const manualConflicts = inMonth.filter(s => s.date === day.date && s.source !== 'import' && (s.kind ?? 'shift') === (type.kind ?? 'shift'));
+      // Auch bei manuellen Konflikten zusätzlich importieren (gelber Hinweis statt überspringen)
       planned.push({
         shift, replaces: previous, manuallyChanged: previous?.lastChangeBy === 'manual',
-        manualConflicts, include: manualConflicts.length === 0
+        manualConflicts, include: true
       });
     }
   }
-  const removals = inMonth.filter(s => s.source === 'import' && s.id !== undefined && !used.has(s.id));
+  const removals = overwriteMonth
+    ? inMonth.filter(s => s.id !== undefined)
+    : inMonth.filter(s => s.source === 'import' && s.id !== undefined && !used.has(s.id));
   return { importId, planned, removals };
 }
