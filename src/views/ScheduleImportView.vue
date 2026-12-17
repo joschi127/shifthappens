@@ -1,6 +1,6 @@
 <template>
   <ion-page>
-    <ion-header :translucent="true">
+    <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
           <ion-back-button default-href="/calendar"></ion-back-button>
@@ -9,7 +9,7 @@
       </ion-toolbar>
     </ion-header>
 
-    <ion-content :fullscreen="true">
+    <ion-content>
       <!-- Schritt 1: Monat, Jahr & Bild wählen -->
       <div v-if="step === 'source'" class="ion-padding">
         <p class="intro">

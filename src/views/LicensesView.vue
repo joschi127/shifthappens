@@ -1,6 +1,6 @@
 <template>
   <ion-page>
-    <ion-header :translucent="true">
+    <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
           <ion-back-button default-href="/settings"></ion-back-button>
@@ -9,7 +9,7 @@
       </ion-toolbar>
     </ion-header>
 
-    <ion-content :fullscreen="true">
+    <ion-content>
       <p class="ion-padding-horizontal intro">
         ShiftHappens verwendet die folgenden Open-Source-Bibliotheken. Wir danken allen Beteiligten.
         Antippen zeigt den Lizenztext.
