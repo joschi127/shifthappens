@@ -3,6 +3,9 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **iOS-Fixes beim Dienstplan-Import (`index.html`, `StripCropper.vue`, `ScheduleImportView.vue`):**
+  - Versehentlichen Seiten-Zoom auf iOS Safari beim Zuschneiden unterbunden (`maximum-scale=1.0, user-scalable=no`, `touch-action: manipulation` sowie non-passive `gesture*`- und Multi-Touch-Listener auf dem Cropper).
+  - Fortschrittsbalken im Warte-Modal pulsiert bei iOS *„Bewegung reduzieren“* (`prefers-reduced-motion: reduce`) nun sanft statt eingefroren in der Mitte stehen zu bleiben; Standard-Animation nutzt `translate3d`.
 - **Dark Mode, Ionic-8-Palette (`main.ts`, `themeService.ts`):** Offizielle Ionic-8-Dark-Palette (`@ionic/vue/css/palettes/dark.class.css` + Klasse `ion-palette-dark`) aktiviert, sodass `ion-item`-Hintergründe in `ion-list[inset]` im Dark Mode nicht mehr weiß bleiben (über Playwright-UI-Test abgesichert).
 - **Headless Mobile-First-UI-Tests mit Playwright (`playwright.config.ts`, `e2e/mobile-smoke.spec.ts`, `npm run test:ui`):**
   - `@playwright/test` als `devDependency` eingerichtet (Viewport `390 × 844`, Touch aktiviert, automatischer `vite preview`-Server).

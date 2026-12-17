@@ -1,5 +1,5 @@
 <template>
-  <div class="strip-cropper">
+  <div ref="rootRef" class="strip-cropper">
     <!-- Interaktive Bildfläche mit Zoom, Schwenken und 4-Kanten-Zuschnitt -->
     <div
       ref="stageRef"
@@ -139,7 +139,7 @@
 <script setup lang="ts">
 import { IonButton, IonIcon } from '@ionic/vue';
 import { arrowDownOutline, arrowUpOutline, refreshOutline, swapHorizontalOutline } from 'ionicons/icons';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Raster } from '../../import/raster';
 import { rasterToCanvas } from '../../import/imageInput';
 import {
@@ -164,6 +164,7 @@ const emit = defineEmits<{
 }>();
 
 const MAX_ZOOM = 4;
+const rootRef = ref<HTMLDivElement | null>(null);
 const stageRef = ref<HTMLDivElement | null>(null);
 const imageCanvas = ref<HTMLCanvasElement | null>(null);
 const previewFrameRef = ref<HTMLDivElement | null>(null);
@@ -287,7 +288,34 @@ const drawPreview = () => {
   nextTick(updatePreviewScroll);
 };
 
-onMounted(drawImage);
+// Verhindert versehentlichen Seiten-Pinch-Zoom auf iOS Safari (ignoriert user-scalable=no teils)
+const preventIosPageZoom = (event: Event) => {
+  event.preventDefault();
+};
+const preventMultiTouchPageZoom = (event: TouchEvent) => {
+  if (event.touches.length > 1) {
+    event.preventDefault();
+  }
+};
+
+onMounted(() => {
+  drawImage();
+  const root = rootRef.value;
+  if (!root) return;
+  root.addEventListener('gesturestart', preventIosPageZoom, { passive: false });
+  root.addEventListener('gesturechange', preventIosPageZoom, { passive: false });
+  root.addEventListener('gestureend', preventIosPageZoom, { passive: false });
+  root.addEventListener('touchmove', preventMultiTouchPageZoom, { passive: false });
+});
+
+onUnmounted(() => {
+  const root = rootRef.value;
+  if (!root) return;
+  root.removeEventListener('gesturestart', preventIosPageZoom);
+  root.removeEventListener('gesturechange', preventIosPageZoom);
+  root.removeEventListener('gestureend', preventIosPageZoom);
+  root.removeEventListener('touchmove', preventMultiTouchPageZoom);
+});
 watch(() => props.image, () => {
   resetView();
   nextTick(drawImage);
@@ -447,6 +475,9 @@ const onPointerUp = (event: PointerEvent) => {
 <style scoped>
 .strip-cropper {
   padding: 0 12px;
+  /* Verhindert Doppeltipp-Zoom auf iOS Safari rund um Bild, Buttons und Slider */
+  touch-action: manipulation;
+  -webkit-user-select: none;
 }
 
 .stage {
@@ -460,6 +491,7 @@ const onPointerUp = (event: PointerEvent) => {
   background: #1f1f1f;
   touch-action: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .viewport {

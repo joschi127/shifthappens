@@ -841,12 +841,18 @@ const save = async () => {
   height: 100%;
   border-radius: 999px;
   background: var(--ion-color-primary);
+  will-change: transform;
   animation: ping-pong 1.25s ease-in-out infinite alternate;
 }
 
 @keyframes ping-pong {
-  from { transform: translateX(0%); }
-  to { transform: translateX(212.5%); }
+  from { transform: translate3d(0%, 0, 0); }
+  to { transform: translate3d(212.5%, 0, 0); }
+}
+
+@keyframes ping-pong-pulse {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
 }
 
 .quip-box {
@@ -881,8 +887,9 @@ const save = async () => {
 
 @media (prefers-reduced-motion: reduce) {
   .ping-pong-bar {
-    animation: none;
+    /* Bei „Bewegung reduzieren“ (z. B. iOS) sanft pulsieren statt eingefroren zu wirken */
     left: 34%;
+    animation: ping-pong-pulse 1.6s ease-in-out infinite alternate;
   }
   .quip-fade-enter-active,
   .quip-fade-leave-active {
