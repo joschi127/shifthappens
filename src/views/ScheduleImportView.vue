@@ -202,7 +202,7 @@
                 {{ note }}
               </div>
               <div v-for="conflict in conflictsOf(day.date)" :key="conflict.shift.date + conflict.shift.name" class="conflict-warning">
-                Hinweis: „{{ conflict.manualConflicts.map(s => s.name).join(', ') }}“ ist bereits manuell eingetragen – wird zusätzlich importiert.
+                Manueller Eintrag vorhanden – wird zusätzlich importiert.
               </div>
               <div v-for="replaced in manuallyChangedOf(day.date)" :key="'m' + replaced.shift.date" class="conflict muted">
                 Von Hand geänderte importierte Schicht wird überschrieben.
