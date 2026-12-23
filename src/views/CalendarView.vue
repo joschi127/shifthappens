@@ -67,13 +67,14 @@
       <div v-if="selectedDate" class="selected-day-info ion-padding">
         <h3>{{ formatDateDisplay(selectedDate) }}</h3>
         <ion-list v-if="selectedDayShifts.length > 0">
-          <ion-item-sliding v-for="shift in selectedDayShifts" :key="shift.id">
+          <ion-item-sliding v-for="{ shift, fromPreviousDay } in selectedDayShifts" :key="`${shift.id}-${fromPreviousDay}`">
             <ion-item>
               <ion-label>
                 <h2>
                   {{ shift.name }}
                   <span v-if="shift.review" class="review-badge" :title="shift.review.reason">?!</span>
                 </h2>
+                <p v-if="fromPreviousDay" class="continued-note">{{ nextDayPartLabel(shiftTimesOf(shift)) }}, Schicht vom {{ formatShortDate(shift.date) }}</p>
                 <p v-if="isAbsence(shift)">Ganztägig (Abwesenheit) · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
                 <p v-else>{{ shift.startTime }} - {{ shift.endTime }} <span v-if="shift.isSplitShift">/ {{ shift.splitStartTime }} - {{ shift.splitEndTime }}</span> · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
                 <p v-if="shift.review" class="review-reason">{{ shift.review.reason }}</p>
@@ -149,7 +150,8 @@ import { markLocalModified } from '../services/googleDriveService';
 import { liveQuery } from 'dexie';
 import { toISODateString } from '../utils/timeUtils';
 import { isAbsence, shiftFromType } from '../utils/shiftFactory';
-import { reachesNextDay } from '../utils/shiftParts';
+import { nextDayPartLabel, reachesNextDay, ShiftTimes } from '../utils/shiftParts';
+import { shiftsForDay } from '../utils/dayShifts';
 
 const route = useRoute();
 const router = useRouter();
@@ -292,10 +294,10 @@ const updateCellWidth = () => {
 
 const shiftOriginLabel = (shift: Shift): string => (shift.source === 'import' ? 'Importiert' : 'Manuell');
 
+// Eigene Schichten des Tages plus Schichten vom Vortag, die über Mitternacht hineinreichen
 const selectedDayShifts = computed(() => {
   if (!selectedDate.value || !shifts.value) return [];
-  const dayShifts = shifts.value.filter(s => s.date === selectedDate.value);
-  return dayShifts.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return shiftsForDay(shifts.value, selectedDate.value, isShiftCrossingMidnight);
 });
 
 const getShiftsForDate = (date: string) => {
@@ -309,9 +311,9 @@ const getShiftsForDate = (date: string) => {
 /**
  * Prüft, ob eine Schicht (Haupt, Split oder Standby) über Mitternacht geht.
  */
-const isShiftCrossingMidnight = (shift: Shift) => {
+const shiftTimesOf = (shift: Shift): ShiftTimes => {
   const type = shiftTypes.value?.find(t => t.id === shift.shiftTypeId);
-  
+
   // Zeiten von der Schicht oder als Fallback von der Vorlage
   const startTime = shift.startTime;
   const endTime = shift.endTime;
@@ -321,13 +323,15 @@ const isShiftCrossingMidnight = (shift: Shift) => {
   const standbyEndTime = shift.nightStandbyEndTime || type?.nightStandbyEndTime;
 
   // Teile folgen zeitlich aufeinander (Hauptteil -> Bereitschaft -> zweiter Teil), siehe ADR 0013
-  return reachesNextDay({
+  return {
     kind: shift.kind,
     startTime, endTime,
     isNightStandby: shift.isNightStandby, nightStandbyStartTime: standbyStartTime, nightStandbyEndTime: standbyEndTime,
     isSplitShift: shift.isSplitShift, splitStartTime, splitEndTime
-  });
+  };
 };
+
+const isShiftCrossingMidnight = (shift: Shift) => reachesNextDay(shiftTimesOf(shift));
 
 // Dienstplan-Import öffnen (Monat & Jahr werden dort mit dem Folgemonat vorbelegt)
 const openImport = () => {
@@ -389,6 +393,12 @@ const nextMonth = () => {
   } else {
     currentMonth.value++;
   }
+};
+
+// Kurzform für Hinweise, z. B. „Mo., 7. Dez.“
+const formatShortDate = (dateStr: string) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 };
 
 const formatDateDisplay = (dateStr: string) => {
@@ -580,6 +590,11 @@ const deleteShift = async (id: number) => {
   font-size: 0.75rem;
   font-weight: bold;
   vertical-align: middle;
+}
+
+.continued-note {
+  color: var(--ion-color-medium) !important;
+  font-size: 0.85em !important;
 }
 
 .review-reason {

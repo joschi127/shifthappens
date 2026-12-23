@@ -67,3 +67,15 @@ export function shiftParts(shift: ShiftTimes): ShiftPart[] {
 
 // Reicht die Schicht (mit einem ihrer Teile) in den Folgetag?
 export const reachesNextDay = (shift: ShiftTimes): boolean => shiftParts(shift).some(p => p.endDay > 0);
+
+/**
+ * Bezeichnung für den Teil einer Schicht, der am Folgetag liegt – mit denselben Begriffen wie in der
+ * Vorlagen-Verwaltung („2. Schichthälfte“). Liegt nur das Ende von Hauptschicht/Bereitschaft am Folgetag:
+ * „Ende der Schicht“. null, wenn die Schicht nicht in den Folgetag reicht.
+ */
+export function nextDayPartLabel(shift: ShiftTimes): string | null {
+  const parts = shiftParts(shift);
+  if (!parts.some(p => p.endDay > 0)) return null;
+  if (parts.some(p => p.part === 'split' && p.startDay > 0)) return '2. Schichthälfte';
+  return 'Ende der Schicht';
+}

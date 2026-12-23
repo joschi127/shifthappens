@@ -3,6 +3,10 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Nachtschichten am Folgetag (`utils/dayShifts.ts`, `CalendarView.vue`, `ScheduleImportView.vue`):**
+  - Kalender: Beim Antippen des zweiten Tags einer Nachtschicht erscheint die Schicht vom Vortag jetzt in der Tagesliste (mit Hinweis in den Begriffen der Vorlagen-Verwaltung, z. B. „2. Schichthälfte, Schicht vom Mo., 7. Dez.“ bzw. „Ende der Schicht, …“ ohne 2. Teil) statt „Keine Schichten eingetragen“.
+  - Dienstplan-Import, Bestätigungsansicht: Schichten, die über Mitternacht gehen, erscheinen am Folgetag ein zweites Mal, ausgegraut und gestrichelt mit „2. Schichthälfte“ bzw. „vom Vortag“ (nur Anzeige, nicht antippbar).
+  - Unit-Tests für `shiftsForDay`/`getPreviousDayISO`/`nextDayPartLabel` und Playwright-Test für die Kalender-Tagesliste.
 - **Kalender-Kopfzeile auf dem iPhone (`CalendarView.vue`, `main.ts`, `e2e/mobile-smoke.spec.ts`):** Im iOS-Modus lief der Monatstitel unter den Kamera-Knopf, weil `ion-title` dort absolut über der ganzen Leiste zentriert wird. Der Titel steht jetzt im normalen Fluss zwischen den Knöpfen; der Zurück-Knopf im Kalender zeigt nur den Pfeil, sonst überall „Zurück“ statt „Back“. Neuer Playwright-Test im iOS-Modus prüft, dass der Titel keine Knöpfe überlappt.
 - **iPhone-Homescreen-Icon (`public/apple-touch-icon.png`, `index.html`):** iOS nutzt kein SVG-Icon und zeigte nach dem Neu-Hinzufügen nur ein „S“. Jetzt gibt es ein deckendes 180 × 180-PNG (aus `icon.svg`, ohne abgerundete Ecken, iOS rundet selbst) und den passenden `apple-touch-icon`-Link.
 - **Kalender teilen, Firebase-Einrichtung (`storage.rules`):** Firebase Authentication (Google) aktiviert, `joschi127.github.io` als autorisierte Domain eingetragen, Standard-Bucket `schichtator.firebasestorage.app` in `europe-west3` angelegt und die Security Rules aus ADR 0017 veröffentlicht (Referenz im Repo: `storage.rules`). Behebt den Fehler `auth/configuration-not-found` beim Aktivieren des Kalender-Abos.

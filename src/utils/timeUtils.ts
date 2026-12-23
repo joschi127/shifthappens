@@ -100,3 +100,11 @@ export const toISODateString = (date: Date): string => {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+/**
+ * Gibt das Datum des Vortags als ISO-String zurück (lokal gerechnet, ohne Zeitzonen-Verschiebung).
+ */
+export const getPreviousDayISO = (dateStr: string): string => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return toISODateString(new Date(y, m - 1, d - 1));
+};

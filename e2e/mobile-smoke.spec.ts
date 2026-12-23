@@ -51,6 +51,55 @@ test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
     }
   });
 
+  test('Kalender: Nachtschicht und 2. Schichthälfte erscheinen am Folgetag', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T10:00:00'));
+    await page.goto('calendar', { waitUntil: 'networkidle' });
+    await expect(page.locator('ion-title.month-title')).toContainText('Dezember 2026');
+
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ShiftHappensDB');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('shifts', 'readwrite');
+          tx.objectStore('shifts').add({
+            date: '2026-12-07',
+            name: 'Nachtdienst',
+            startTime: '21:00',
+            endTime: '06:00',
+            source: 'manual'
+          });
+          tx.objectStore('shifts').add({
+            date: '2026-12-09',
+            name: 'Geteilter Dienst',
+            startTime: '18:00',
+            endTime: '22:00',
+            isSplitShift: true,
+            splitStartTime: '06:00',
+            splitEndTime: '09:00',
+            source: 'manual'
+          });
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+
+    await page.locator('.calendar-day:not(.other-month) .day-number', { hasText: /^8$/ }).click();
+    const info = page.locator('.selected-day-info');
+    await expect(info).toContainText('Nachtdienst');
+    await expect(info).toContainText('Ende der Schicht, Schicht vom Mo., 7. Dez.');
+    await expect(info).not.toContainText('Keine Schichten eingetragen');
+    await page.screenshot({ path: 'temp/ui-calendar-night-continuation.png' });
+
+    await page.locator('.calendar-day:not(.other-month) .day-number', { hasText: /^10$/ }).click();
+    await expect(info).toContainText('Geteilter Dienst');
+    await expect(info).toContainText('2. Schichthälfte, Schicht vom Mi., 9. Dez.');
+    await page.screenshot({ path: 'temp/ui-calendar-split-continuation.png' });
+  });
+
   test('Einstellungen: Kalender teilen (ICS) im Hell- und Dunkelmodus ohne Überhang', async ({ page }) => {
     // Aktiven Abo-Zustand simulieren, damit das vollständige Teilen-Layout geprüft werden kann
     await page.addInitScript(() => {

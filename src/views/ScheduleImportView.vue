@@ -181,7 +181,16 @@
               <span>{{ day.date.slice(8, 10) }}.</span>
             </div>
             <div class="items">
-              <span v-if="day.consumedByPrevious" class="muted">Folgetag (gehört zum Vortag)</span>
+              <span
+                v-for="(carried, cIdx) in carriedInto(day.date)"
+                :key="'c' + cIdx"
+                class="chip carried"
+                :style="carriedStyle(carried)"
+                :title="`${carried.name} vom Vortag, ${carried.startTime}–${carried.endTime}`"
+              >
+                {{ carried.name }} <span class="carried-hint">{{ carriedHint(carried) }}</span>
+              </span>
+              <span v-if="day.consumedByPrevious && !carriedInto(day.date).length" class="muted">Folgetag (gehört zum Vortag)</span>
               <button
                 v-for="(item, itemIndex) in day.items"
                 :key="itemIndex"
@@ -289,7 +298,9 @@ import {
 import { addOutline, cameraOutline, chevronDownOutline, imageOutline, informationCircleOutline, sparklesOutline } from 'ionicons/icons';
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { useRouter } from 'vue-router';
-import { db, ShiftType } from '../db';
+import { db, Shift, ShiftType } from '../db';
+import { shiftsForDay } from '../utils/dayShifts';
+import { nextDayPartLabel, reachesNextDay } from '../utils/shiftParts';
 import StripCropper from '../components/import/StripCropper.vue';
 import { getImportProfile, saveImportProfile } from '../services/importSettingsService';
 import { markLocalModified } from '../services/googleDriveService';
@@ -563,6 +574,17 @@ const chipLabel = (item: ProposalItem) => {
 const chipStyle = (item: ProposalItem) => {
   const color = templateOf(item.shiftTypeId)?.color;
   return color ? { borderColor: color, backgroundColor: item.kind === 'absence' ? 'transparent' : `${color}22` } : {};
+};
+// Schichten des Vortags, die über Mitternacht in diesen Tag reichen: am Folgetag ausgegraut ein zweites Mal zeigen
+const carriedInto = (date: string): Shift[] =>
+  shiftsForDay((plan.value?.planned ?? []).map(p => p.shift), date, reachesNextDay)
+    .filter(e => e.fromPreviousDay)
+    .map(e => e.shift);
+// Gleiche Begriffe wie in der Vorlagen-Verwaltung: „2. Schichthälfte“, sonst Hinweis auf den Vortag
+const carriedHint = (shift: Shift) => (nextDayPartLabel(shift) === '2. Schichthälfte' ? '2. Schichthälfte' : 'vom Vortag');
+const carriedStyle = (shift: Shift) => {
+  const color = templateOf(shift.shiftTypeId)?.color;
+  return color ? { borderColor: color } : {};
 };
 const dayIsUncertain = (day: DayProposal) => day.uncertainEmpty || day.items.some(i => i.status === 'uncertain' || i.status === 'unknown');
 const reviewNotesOf = (day: DayProposal) =>
@@ -989,6 +1011,21 @@ const save = async () => {
 .chip.unknown {
   border-color: var(--ion-color-danger) !important;
   color: var(--ion-color-danger);
+}
+
+/* Fortsetzung einer Schicht vom Vortag: nur Anzeige, nicht antippbar */
+.chip.carried {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-style: dashed;
+  /* 0.6 statt 0.5, damit der Text noch ausreichend Kontrast hat */
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.carried-hint {
+  font-size: 0.8em;
 }
 
 .chip.skipped {

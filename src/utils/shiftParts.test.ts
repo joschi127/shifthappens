@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reachesNextDay, shiftParts } from './shiftParts';
+import { nextDayPartLabel, reachesNextDay, shiftParts } from './shiftParts';
 
 describe('shiftParts', () => {
   it('Tagdienst bleibt am selben Tag', () => {
@@ -43,5 +43,17 @@ describe('shiftParts', () => {
 
   it('Abwesenheiten haben keine Teile', () => {
     expect(shiftParts({ kind: 'absence', startTime: '', endTime: '' })).toEqual([]);
+  });
+});
+
+describe('nextDayPartLabel', () => {
+  it('nennt die 2. Schichthälfte, wenn sie am Folgetag beginnt', () => {
+    expect(nextDayPartLabel({ startTime: '18:00', endTime: '22:00', isSplitShift: true, splitStartTime: '06:00', splitEndTime: '09:00' })).toBe('2. Schichthälfte');
+  });
+  it('nennt das Ende der Schicht bei einer Nachtschicht ohne 2. Teil', () => {
+    expect(nextDayPartLabel({ startTime: '21:00', endTime: '06:00' })).toBe('Ende der Schicht');
+  });
+  it('liefert null für Schichten am selben Tag', () => {
+    expect(nextDayPartLabel({ startTime: '06:00', endTime: '14:00' })).toBeNull();
   });
 });
