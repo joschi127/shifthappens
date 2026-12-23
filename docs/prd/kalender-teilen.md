@@ -57,4 +57,4 @@ Alle abonnieren **denselben Link**.
 2. ~~Firebase-Storage-Anbindung (`src/services/calendarShareService.ts`) mit Google-Auth-Verknüpfung, stabiler URL über Gerätewechsel hinweg, Hintergrund-Update, Zurücksetzen und Löschen~~ *(umgesetzt)*.
 3. ~~Einstellungen „Kalender teilen (ICS)“ mit Abo-Link, Teilen/Kopieren, Anleitung (Android ICSx⁵, mailbox.org, Apple, Google/Outlook) und manuellem `.ics`-Export~~ *(umgesetzt)*.
 4. ~~Einmaliges Setup in der Firebase Console (Authentication Google, autorisierte Domain `joschi127.github.io`, Standard-Bucket `schichtator.firebasestorage.app` in `europe-west3`, Security Rules aus `storage.rules`)~~ *(erledigt 2026-12-23; `VITE_FIREBASE_STORAGE_BUCKET` nicht nötig, da der Fallback auf den Standard-Bucket passt)*.
-5. Live-Test mit ICSx⁵ & mailbox.org *(offen)*.
+5. ~~Live-Test: Abo-Link in Google Kalender abonniert und darüber im Android-Kalender angezeigt~~ *(erfolgreich am 23.12.2026; ICSx⁵ und mailbox.org noch nicht getestet)*.
