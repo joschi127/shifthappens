@@ -85,9 +85,17 @@ export interface ImportProfile {
   ignoreCodes: string[];  // Kürzel, die keinen Eintrag erzeugen (frei, Urlaub, krank, ...)
 }
 
+// Allgemeine Angaben zum Arbeitsplatz
+export interface WorkplaceSettings {
+  location: string;       // Arbeitsort (z. B. Adresse des Arbeitgebers), u. a. Ort in den Kalenderterminen
+}
+
+// Schlüssel-Wert-Einstellungen in der Tabelle importSettings. Sie wird mitgesichert und per Drive
+// synchronisiert, deshalb liegen hier auch Einstellungen außerhalb des Imports (z. B. workplace).
 export interface ImportSettingsMap {
   profile: ImportProfile;
   templates: ImportTemplate[];
+  workplace: WorkplaceSettings;
 }
 
 export type ImportSetting = {

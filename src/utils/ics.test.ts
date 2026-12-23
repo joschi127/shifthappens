@@ -37,6 +37,30 @@ describe('ics generator', () => {
     expect(ics).toContain('END:VCALENDAR\r\n');
   });
 
+  it('setzt den Arbeitsort als LOCATION in jeden Schicht-Termin, auch in die Teile nach Mitternacht', () => {
+    const ics = generateIcs(
+      [
+        makeShift({ id: 1, startTime: '21:00', endTime: '06:00', name: 'Nachtdienst' }),
+        makeShift({ id: 2, date: '2026-12-22', kind: 'absence', name: 'Urlaub', startTime: '', endTime: '' })
+      ],
+      { now: fixedNow, location: '  Klinikum Süd, Hauptstraße 1; 12345 Musterstadt ' }
+    );
+    const events = extractEvents(ics);
+    const shiftEvents = events.filter(e => !e.includes('VALUE=DATE'));
+    expect(shiftEvents).toHaveLength(2);
+    for (const e of shiftEvents) {
+      expect(e).toContain('LOCATION:Klinikum Süd\\, Hauptstraße 1\\; 12345 Musterstadt\r\n');
+    }
+    // Abwesenheiten (ganztägig) bekommen keinen Ort
+    expect(events.find(e => e.includes('VALUE=DATE'))).not.toContain('LOCATION');
+  });
+
+  it('lässt LOCATION weg, wenn kein Arbeitsort eingestellt ist', () => {
+    for (const options of [{ now: fixedNow, location: '   ' }, { now: fixedNow }]) {
+      for (const e of extractEvents(generateIcs([makeShift({})], options))) expect(e).not.toContain('LOCATION');
+    }
+  });
+
   it('exportiert niemals Notizen', () => {
     const ics = generateIcs([makeShift({ notes: 'Sehr private Info 123' })], { now: fixedNow });
     expect(ics).not.toContain('Sehr private Info 123');
@@ -85,7 +109,7 @@ describe('ics generator', () => {
     expect(events[1]).toContain('UID:shift-7-main-cont@shifthappens');
     expect(events[1]).toContain('DTSTART;TZID=Europe/Berlin:20270101T000000');
     expect(events[1]).toContain('DTEND;TZID=Europe/Berlin:20270101T060000');
-    expect(events[1]).toContain('SUMMARY:Spätdienst (Fortsetzung)');
+    expect(events[1]).toContain('SUMMARY:Spätdienst (Ende der Schicht)');
   });
 
   it('beendet Schichten mit Ende genau 00:00 um 23:59 ohne leeren Folgetermin', () => {
@@ -125,6 +149,18 @@ describe('ics generator', () => {
     expect(events[1]).toContain('UID:shift-11-split@shifthappens');
     expect(events[1]).toContain('DTSTART;TZID=Europe/Berlin:20261222T160000');
     expect(events[1]).toContain('DTEND;TZID=Europe/Berlin:20261222T200000');
+  });
+
+  it('benennt die 2. Schichthälfte am Folgetag wie in der Vorlagen-Verwaltung, am selben Tag ohne Zusatz', () => {
+    const ics = generateIcs(
+      [
+        makeShift({ id: 12, date: '2026-12-22', name: 'Geteilt', startTime: '18:00', endTime: '22:00', isSplitShift: true, splitStartTime: '06:00', splitEndTime: '09:00' }),
+        makeShift({ id: 13, date: '2026-12-23', name: 'Teildienst', startTime: '07:00', endTime: '11:00', isSplitShift: true, splitStartTime: '16:00', splitEndTime: '20:00' })
+      ],
+      { now: fixedNow }
+    );
+    const summaries = extractEvents(ics).map(e => e.match(/SUMMARY:(.*)\r\n/)?.[1]);
+    expect(summaries).toEqual(['Geteilt', 'Geteilt (2. Schichthälfte)', 'Teildienst', 'Teildienst']);
   });
 
   it('gibt Abwesenheiten als ganztägigen Termin mit exklusivem DTEND aus', () => {

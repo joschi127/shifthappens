@@ -100,6 +100,26 @@ test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
     await page.screenshot({ path: 'temp/ui-calendar-split-continuation.png' });
   });
 
+  test('Einstellungen: Arbeitsort wird gespeichert und nach Neuladen angezeigt', async ({ page }) => {
+    await page.goto('settings', { waitUntil: 'networkidle' });
+    const input = page.locator('ion-input.work-location-input input');
+    await expect(input).toBeVisible();
+    await input.fill('Klinikum Süd, Hauptstraße 1, 12345 Musterstadt');
+    await input.blur();
+    await page.screenshot({ path: 'temp/ui-settings-location.png', fullPage: false });
+    await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+      const req = indexedDB.open('ShiftHappensDB');
+      req.onsuccess = () => {
+        const get = req.result.transaction('importSettings').objectStore('importSettings').get('workplace');
+        get.onsuccess = () => { req.result.close(); resolve(get.result?.value?.location ?? null); };
+      };
+    }))).toBe('Klinikum Süd, Hauptstraße 1, 12345 Musterstadt');
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('ion-input.work-location-input input')).toHaveValue('Klinikum Süd, Hauptstraße 1, 12345 Musterstadt');
+    await assertNoHorizontalOverflow(page);
+  });
+
   test('Einstellungen: Kalender teilen (ICS) im Hell- und Dunkelmodus ohne Überhang', async ({ page }) => {
     // Aktiven Abo-Zustand simulieren, damit das vollständige Teilen-Layout geprüft werden kann
     await page.addInitScript(() => {

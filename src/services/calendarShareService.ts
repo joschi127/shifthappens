@@ -13,6 +13,7 @@ import type { Auth } from 'firebase/auth';
 import type { FirebaseStorage } from 'firebase/storage';
 import { db } from '../db';
 import { generateIcs } from '../utils/ics';
+import { getWorkLocation } from './workplaceService';
 
 const SHARE_ENABLED_KEY = 'calendar_share_enabled';
 const SHARE_URL_KEY = 'calendar_share_url';
@@ -203,8 +204,8 @@ function clearShareState() {
 }
 
 async function uploadIcsToPath(storage: FirebaseStorage, objectPath: string): Promise<void> {
-  const shifts = await db.shifts.toArray();
-  const icsContent = generateIcs(shifts);
+  const [shifts, location] = await Promise.all([db.shifts.toArray(), getWorkLocation()]);
+  const icsContent = generateIcs(shifts, { location });
   const { ref: storageRef, uploadBytes } = await import('firebase/storage');
   const fileRef = storageRef(storage, objectPath);
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });

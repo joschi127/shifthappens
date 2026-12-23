@@ -3,6 +3,9 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Arbeitsort (`SettingsView.vue`, `workplaceService.ts`, `ics.ts`):** Neuer Abschnitt „Arbeitsplatz“ in den Einstellungen mit dem Feld „Arbeitsort“ (gespeichert in `importSettings` unter `workplace`, damit in Backup und Drive-Sync enthalten). Der Arbeitsort steht als `LOCATION` in jedem Schicht-Termin des Kalender-Abos und des `.ics`-Exports (nicht bei Abwesenheiten); Hinweis in „Kalender teilen“, dass der Abo-Link auch den Arbeitsort zeigt.
+- **Kalender-Export, Titel nach Mitternacht (`ics.ts`):** Statt „(Fortsetzung)“ jetzt dieselben Begriffe wie in Kalenderansicht und Vorlagen-Verwaltung: „(Ende der Schicht)“ bzw. „(2. Schichthälfte)“, wenn die 2. Hälfte einer geteilten Schicht am Folgetag liegt. UIDs bleiben gleich.
+- **Warte-Balken beim Import mit „Bewegung reduzieren“ (`ScheduleImportView.vue`):** Der Balken wandert jetzt auch bei reduzierter Bewegung (auf dem iPhone auch im Stromsparmodus) hin und her, nur langsamer (2,5 s statt 1,25 s), statt in der Mitte stillzustehen und kaum sichtbar zu pulsieren.
 - **Nachtschichten am Folgetag (`utils/dayShifts.ts`, `CalendarView.vue`, `ScheduleImportView.vue`):**
   - Kalender: Beim Antippen des zweiten Tags einer Nachtschicht erscheint die Schicht vom Vortag jetzt in der Tagesliste (mit Hinweis in den Begriffen der Vorlagen-Verwaltung, z. B. „2. Schichthälfte, Schicht vom Mo., 7. Dez.“ bzw. „Ende der Schicht, …“ ohne 2. Teil) statt „Keine Schichten eingetragen“.
   - Dienstplan-Import, Bestätigungsansicht: Schichten, die über Mitternacht gehen, erscheinen am Folgetag ein zweites Mal, ausgegraut und gestrichelt mit „2. Schichthälfte“ bzw. „vom Vortag“ (nur Anzeige, nicht antippbar).

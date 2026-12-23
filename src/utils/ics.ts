@@ -14,6 +14,8 @@ export interface IcsOptions {
   includeAll?: boolean;
   /** Kalendername für X-WR-CALNAME (Standard: "Dienstplan"). */
   calendarName?: string;
+  /** Arbeitsort für LOCATION in jedem Schicht-Termin (Abwesenheiten erhalten keinen Ort). */
+  location?: string;
 }
 
 // Standard-Zeitzonenblock für Europe/Berlin (MEZ/MESZ nach EU-Regel), damit auch strenge Parser wie Outlook/OX ihn akzeptieren
@@ -179,6 +181,8 @@ export function generateIcs(shifts: Shift[], options: IcsOptions = {}): string {
   const now = options.now ?? new Date();
   const monthsBack = options.monthsBack ?? ICS_DEFAULT_MONTHS_BACK;
   const calendarName = options.calendarName?.trim() || 'Dienstplan';
+  const location = options.location?.trim();
+  const locationLines = location ? [`LOCATION:${escapeIcsText(location)}`] : [];
   const cutoffDate = options.includeAll ? null : computeCutoffIsoDate(now, monthsBack);
 
   const filtered = shifts
@@ -241,7 +245,13 @@ export function generateIcs(shifts: Shift[], options: IcsOptions = {}): string {
 
         const segDate = addDaysToIsoDate(shift.date, dayIndex);
         const isContinuation = segmentIndex > 0;
-        const summary = isContinuation ? `${title} (Fortsetzung)` : title;
+        // Gleiche Begriffe wie Kalenderansicht und Vorlagen-Verwaltung
+        const summary =
+          block.key === 'split' && dayIndex > 0
+            ? `${title} (2. Schichthälfte)`
+            : isContinuation
+              ? `${title} (Ende der Schicht)`
+              : title;
         const suffix = isContinuation
           ? segmentIndex === 1
             ? `${block.key}-cont`
@@ -255,6 +265,7 @@ export function generateIcs(shifts: Shift[], options: IcsOptions = {}): string {
           `DTSTART;TZID=${ICS_TIMEZONE}:${formatLocalDateTime(segDate, segStartMinute)}`,
           `DTEND;TZID=${ICS_TIMEZONE}:${formatLocalDateTime(segDate, segEndMinute)}`,
           `SUMMARY:${escapeIcsText(summary)}`,
+          ...locationLines,
           'END:VEVENT'
         );
 

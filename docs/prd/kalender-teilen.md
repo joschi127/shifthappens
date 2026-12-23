@@ -22,17 +22,17 @@ Alle abonnieren **denselben Link**.
 
 ## Inhalt der Termine
 
-- **Nur Schichtname und Zeiten.** Notizen werden nie geteilt.
+- **Nur Schichtname, Zeiten und Arbeitsort.** Notizen werden nie geteilt. Der Arbeitsort ist eine allgemeine Einstellung (Abschnitt „Arbeitsplatz“) und steht als `LOCATION` in jedem Schicht-Termin, nicht bei Abwesenheiten.
 - **Abwesenheiten** (z. B. Urlaub, [ADR 0012](../adr/0012-abwesenheiten-als-vorlagen-art.md)) erscheinen als ganztägige Termine mit dem Namen der Vorlage. Sie sind im geteilten Kalender sichtbar.
 - **Ein Termin pro Schicht**, Titel = Schichtname.
   - **Zeitspanne:** vom Beginn bis zum Ende inklusive anschließender Nachtbereitschaft, damit erkennbar ist, wann man weg ist.
   - **Geteilte Schicht:** Der zweite Teil wird ein eigener Termin, damit die Lücke dazwischen sichtbar bleibt.
   - **Aufteilung an Mitternacht:** Ein Termin über Mitternacht wird in zwei Termine geteilt.
     - **Tag 1:** Beginn bis 23:59, Titel = Schichtname.
-    - **Tag 2:** 00:00 bis Ende, Titel = „Schichtname (Fortsetzung)“.
+    - **Tag 2:** 00:00 bis Ende, Titel = „Schichtname (Ende der Schicht)“; liegt die 2. Schichthälfte einer geteilten Schicht am Folgetag: „Schichtname (2. Schichthälfte)“ (gleiche Begriffe wie Kalenderansicht und Vorlagen-Verwaltung; früher „(Fortsetzung)“).
     - **Grund:** Mehrere Kalender-Apps zeigen Termine über Mitternacht oben im Bereich für ganztägige Termine statt im Stundenraster, darunter Outlook teils und laut Nutzerberichten auch iOS-Apps. Google Calendar zeigt sie im Raster.
     - **Warum 23:59:** Der erste Teil endet bewusst nicht um 00:00, denn Termine mit Ende genau um Mitternacht landen in Outlook teils ebenfalls bei den ganztägigen Terminen.
-    - **Beispiel:** Spätdienst 14:00–22:00 mit Nachtbereitschaft bis 06:00 → „Spätdienst“ 14:00–23:59 und „Spätdienst (Fortsetzung)“ 00:00–06:00.
+    - **Beispiel:** Spätdienst 14:00–22:00 mit Nachtbereitschaft bis 06:00 → „Spätdienst“ 14:00–23:59 und „Spätdienst (Ende der Schicht)“ 00:00–06:00.
     - **Im PoC prüfen:** Ob die Aufteilung in Google Calendar, Apple Kalender und Outlook tatsächlich besser aussieht als ein durchgehender Termin, wird mit beiden Varianten verglichen.
 - **Format:**
   - iCalendar (RFC 5545), Zeiten mit Zeitzone `Europe/Berlin` (Umrechnung der Strings aus [ADR 0007](../adr/0007-zeiten-und-datum-als-strings.md)).

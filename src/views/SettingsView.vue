@@ -27,6 +27,27 @@
 
       <ion-list :inset="true">
         <ion-list-header>
+          <ion-label>Arbeitsplatz</ion-label>
+        </ion-list-header>
+
+        <ion-item>
+          <ion-icon slot="start" :icon="locationOutline"></ion-icon>
+          <ion-input
+            v-model="workLocation"
+            class="work-location-input"
+            label="Arbeitsort"
+            label-placement="stacked"
+            placeholder="z. B. Klinikum, Hauptstraße 1, 12345 Musterstadt"
+            helper-text="Adresse deines Arbeitsplatzes. Wird als Ort in den Schicht-Terminen des geteilten Kalenders und des .ics-Exports verwendet."
+            autocomplete="street-address"
+            :clear-input="true"
+            @ionChange="handleSaveWorkLocation"
+          ></ion-input>
+        </ion-item>
+      </ion-list>
+
+      <ion-list :inset="true">
+        <ion-list-header>
           <ion-label>Dienstplan-Import</ion-label>
         </ion-list-header>
 
@@ -104,6 +125,7 @@
           <ion-label>Kalender teilen (ICS)</ion-label>
         </ion-list-header>
 
+
         <ion-item>
           <ion-icon slot="start" :icon="linkOutline"></ion-icon>
           <ion-label>
@@ -125,7 +147,7 @@
           <ion-item>
             <div class="share-box">
               <ion-note class="field-help">
-                Read-only Abo-Link (nur Schichtnamen &amp; Zeiten, niemals Notizen). Wer diesen Link kennt, sieht den Plan.
+                Read-only Abo-Link (Schichtnamen, Zeiten und Arbeitsort, niemals Notizen). Wer diesen Link kennt, sieht den Plan und den Arbeitsort.
               </ion-note>
               <div class="share-url-preview">{{ calendarShareUrl }}</div>
               <div class="share-actions">
@@ -272,6 +294,7 @@ import {
   IonToggle,
   IonButton,
   IonNote,
+  IonInput,
   alertController,
   loadingController,
   toastController
@@ -289,7 +312,8 @@ import {
   linkOutline,
   copyOutline,
   shareSocialOutline,
-  calendarOutline
+  calendarOutline,
+  locationOutline
 } from 'ionicons/icons';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { liveQuery, Subscription } from 'dexie';
@@ -332,6 +356,7 @@ import {
   disableCalendarShare
 } from '../services/calendarShareService';
 import { downloadOrShareIcs } from '../utils/ics';
+import { getWorkLocation, saveWorkLocation } from '../services/workplaceService';
 
 const shareConfigured = isCalendarShareConfigured();
 const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -339,7 +364,7 @@ const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share =
 const shareStatusText = computed(() => {
   if (!shareConfigured) return 'In dieser App-Konfiguration nicht eingerichtet.';
   if (!isConnected.value) return 'Voraussetzung: oben zuerst mit Google verbinden.';
-  if (!calendarShareEnabled.value) return 'Erzeugt einen read-only Abo-Link (nur Schichtnamen & Zeiten, keine Notizen).';
+  if (!calendarShareEnabled.value) return 'Erzeugt einen read-only Abo-Link (Schichtnamen, Zeiten und Arbeitsort, keine Notizen). Wer den Link kennt, sieht auch den Arbeitsort.';
   if (calendarShareUpdatedAt.value) {
     const dt = new Date(calendarShareUpdatedAt.value);
     const formatted = Number.isNaN(dt.getTime()) ? calendarShareUpdatedAt.value : dt.toLocaleString('de-DE');
@@ -360,10 +385,11 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const importProfile = ref<ImportProfile>({ ...DEFAULT_IMPORT_PROFILE });
 let importProfileSubscription: Subscription | null = null;
 
-onMounted(() => {
+onMounted(async () => {
   importProfileSubscription = liveQuery(() => db.importSettings.get('profile')).subscribe({
     next: (entry) => { importProfile.value = profileFromEntry(entry); }
   });
+  workLocation.value = await getWorkLocation();
 });
 
 onUnmounted(() => importProfileSubscription?.unsubscribe());
@@ -590,10 +616,17 @@ const handleDisableShare = async () => {
   }
 };
 
+// Arbeitsort (allgemeine Einstellung); gespeichert beim Verlassen des Feldes bzw. Leeren
+const workLocation = ref('');
+const handleSaveWorkLocation = async () => {
+  await saveWorkLocation(workLocation.value ?? '');
+  workLocation.value = await getWorkLocation();
+};
+
 const handleIcsExport = async () => {
   try {
-    const shifts = await db.shifts.toArray();
-    const mode = await downloadOrShareIcs(shifts);
+    const [shifts, location] = await Promise.all([db.shifts.toArray(), getWorkLocation()]);
+    const mode = await downloadOrShareIcs(shifts, { location });
     const toast = await toastController.create({
       message: mode === 'shared' ? 'Dienstplan (.ics) geteilt.' : 'Dienstplan (.ics) heruntergeladen.',
       duration: 2500,

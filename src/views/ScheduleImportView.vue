@@ -923,11 +923,6 @@ const save = async () => {
   to { transform: translate3d(212.5%, 0, 0); }
 }
 
-@keyframes ping-pong-pulse {
-  from { opacity: 0.35; }
-  to { opacity: 1; }
-}
-
 .quip-box {
   min-height: 48px;
   display: flex;
@@ -960,9 +955,9 @@ const save = async () => {
 
 @media (prefers-reduced-motion: reduce) {
   .ping-pong-bar {
-    /* Bei „Bewegung reduzieren“ (z. B. iOS) sanft pulsieren statt eingefroren zu wirken */
-    left: 34%;
-    animation: ping-pong-pulse 1.6s ease-in-out infinite alternate;
+    /* Bei „Bewegung reduzieren“ (auf dem iPhone auch im Stromsparmodus) langsamer hin und her,
+       damit weiterhin sichtbar ist, dass etwas passiert */
+    animation-duration: 2.5s;
   }
   .quip-fade-enter-active,
   .quip-fade-leave-active {
