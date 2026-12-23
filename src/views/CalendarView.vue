@@ -3,7 +3,7 @@
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button default-href="/home"></ion-back-button>
+          <ion-back-button default-href="/home" text=""></ion-back-button>
         </ion-buttons>
         <ion-title class="month-title">{{ monthName }} {{ currentYear }}</ion-title>
         <ion-buttons slot="end">
@@ -631,9 +631,16 @@ const deleteShift = async (id: number) => {
   font-size: 16px;
 }
 
-/* Monat und Jahr auch neben fünf Knöpfen vollständig zeigen (z. B. „September 2026“ auf 390 px) */
+/*
+ * Monat und Jahr auch neben fünf Knöpfen vollständig zeigen (z. B. „September 2026“ auf 390 px).
+ * Im iOS-Modus liegt ion-title absolut über der ganzen Leiste und wird zentriert; mit schmalem
+ * Innenabstand lief der Text dann unter die Knöpfe. Deshalb im normalen Fluss zwischen den
+ * Knopfgruppen anordnen, auf allen Plattformen gleich.
+ */
 .month-title {
+  position: static;
   padding-inline: 4px;
+  text-align: start;
   font-size: 1.05rem;
 }
 </style>

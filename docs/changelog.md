@@ -3,6 +3,9 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Kalender-Kopfzeile auf dem iPhone (`CalendarView.vue`, `main.ts`, `e2e/mobile-smoke.spec.ts`):** Im iOS-Modus lief der Monatstitel unter den Kamera-Knopf, weil `ion-title` dort absolut über der ganzen Leiste zentriert wird. Der Titel steht jetzt im normalen Fluss zwischen den Knöpfen; der Zurück-Knopf im Kalender zeigt nur den Pfeil, sonst überall „Zurück“ statt „Back“. Neuer Playwright-Test im iOS-Modus prüft, dass der Titel keine Knöpfe überlappt.
+- **iPhone-Homescreen-Icon (`public/apple-touch-icon.png`, `index.html`):** iOS nutzt kein SVG-Icon und zeigte nach dem Neu-Hinzufügen nur ein „S“. Jetzt gibt es ein deckendes 180 × 180-PNG (aus `icon.svg`, ohne abgerundete Ecken, iOS rundet selbst) und den passenden `apple-touch-icon`-Link.
+- **Kalender teilen, Firebase-Einrichtung (`storage.rules`):** Firebase Authentication (Google) aktiviert, `joschi127.github.io` als autorisierte Domain eingetragen, Standard-Bucket `schichtator.firebasestorage.app` in `europe-west3` angelegt und die Security Rules aus ADR 0017 veröffentlicht (Referenz im Repo: `storage.rules`). Behebt den Fehler `auth/configuration-not-found` beim Aktivieren des Kalender-Abos.
 - **Dienstplan-Import & Kalender-Detailansicht, vereinfachte Konfliktbehandlung (`importPlan.ts`, `ScheduleImportView.vue`, `CalendarView.vue`):**
   - Neue Option bei der Monatsauswahl: *„Alle vorhandenen Einträge für diesen Monat überschreiben“* mit sofortigem Bestätigungsdialog (*„Bist du sicher? Das löscht beim Speichern alle vorhandenen Daten für \<Monat Jahr\>!“*).
   - Ohne diese Option werden importierte Schichten bei vorhandenen manuellen Einträgen nun **zusätzlich** übernommen, begleitet von einem klaren gelben Warnhinweis statt einer Einzel-Checkbox pro Tag.

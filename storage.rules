@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Firebase Storage Security Rules für "Kalender teilen" (ADR 0017).
+// Werden in der Firebase Console (Storage > Regeln) eingetragen; diese Datei ist die Referenz.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /calendars/{uid}/{file} {
+      // Öffentliches Lesen nur mit gültigem 32-Hex-Dateinamen (Kalender-Abos ohne Login)
+      allow get: if file.matches('^[a-f0-9]{32}\\.ics$');
+
+      // Auflisten und Löschen nur für den angemeldeten Eigentümer
+      allow list, delete: if request.auth != null && request.auth.uid == uid;
+
+      // Schreiben nur für den Eigentümer, max. 200 KB, nur text/calendar
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && file.matches('^[a-f0-9]{32}\\.ics$')
+        && request.resource.size < 200 * 1024
+        && request.resource.contentType.matches('text/calendar.*');
+    }
+  }
+}

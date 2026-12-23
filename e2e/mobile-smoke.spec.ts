@@ -22,6 +22,35 @@ test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('Kalender (iOS-Modus): Monatstitel überlappt keine Knöpfe', async ({ page }) => {
+    // Längster Monatsname, damit der Titel am meisten Platz braucht
+    await page.clock.setFixedTime(new Date('2026-09-15T10:00:00'));
+    await page.goto('calendar?ionic:mode=ios', { waitUntil: 'networkidle' });
+    const title = page.locator('ion-title.month-title');
+    await expect(title).toContainText('September 2026');
+    await page.screenshot({ path: 'temp/ui-calendar-ios-toolbar.png', clip: { x: 0, y: 0, width: 390, height: 120 } });
+
+    // Breite des tatsächlichen Textes, nicht des (ggf. breiteren) Titel-Elements
+    const textBox = await title.evaluate((el) => {
+      const inner = el.shadowRoot?.querySelector('.toolbar-title') ?? el;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      const clip = inner.getBoundingClientRect();
+      return { left: r.left, right: Math.min(r.right, clip.right), fullRight: r.right };
+    });
+    const buttons = await page.locator('ion-toolbar ion-buttons ion-button, ion-toolbar ion-back-button').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right };
+      })
+    );
+    for (const b of buttons) {
+      const overlaps = textBox.fullRight > b.left && textBox.left < b.right;
+      expect(overlaps, `Titel (${textBox.left}–${textBox.fullRight}) überlappt Knopf (${b.left}–${b.right})`).toBe(false);
+    }
+  });
+
   test('Einstellungen: Kalender teilen (ICS) im Hell- und Dunkelmodus ohne Überhang', async ({ page }) => {
     // Aktiven Abo-Zustand simulieren, damit das vollständige Teilen-Layout geprüft werden kann
     await page.addInitScript(() => {

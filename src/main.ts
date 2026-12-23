@@ -42,7 +42,7 @@ import { initBackupReminder } from './services/backupReminderService';
 applyTheme();
 
 const app = createApp(App)
-  .use(IonicVue)
+  .use(IonicVue, { backButtonText: 'Zurück' })
   .use(router);
 
 router.isReady().then(() => {
