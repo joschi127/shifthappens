@@ -5,6 +5,9 @@
 - **Offline First:** Alle Kernfunktionen müssen ohne aktive Internetverbindung funktionieren (PWA + Dexie.js).
 - **Konsistenz:** Verwendung von Ionic-Komponenten für ein natives Look-and-Feel.
 
+## Zusammenarbeit
+- **Erst absprechen, dann programmieren:** Bei neuen Features und Änderungen an Oberfläche, Texten oder Datenmodell zuerst die Details vorschlagen (z. B. wo eine Einstellung liegt, Bezeichnungen, Speicherort der Daten, was genau angezeigt wird) und die Freigabe abwarten. Erst danach umsetzen. Reine Fehlerbehebungen mit eindeutiger Lösung sind ausgenommen.
+
 ## Dokumentation & Changelog
 - **Kontext-Berücksichtigung:** Bei der Bearbeitung von Aufgaben müssen immer die Informationen aus der `docs/roadmap.md` und dem `docs/changelog.md` einbezogen werden, um Konsistenz mit der Planung und vergangenen Änderungen zu gewährleisten.
 - **Changelog-Pflicht:** Jede signifikante Änderung oder jedes neue Feature muss im `docs/changelog.md` unter der Sektion `[Unreleased]` dokumentiert werden.
