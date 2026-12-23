@@ -58,6 +58,7 @@ export function planImport(
         shift.startTime = item.overrideTimes.startTime;
         shift.endTime = item.overrideTimes.endTime;
         shift.pauseMinutes = calculateLegalPause(shift.startTime, shift.endTime);
+        shift.customTimes = true;
       }
       if (item.review) shift.review = { reason: item.review, since: now };
 
@@ -71,6 +72,8 @@ export function planImport(
       if (previous?.id !== undefined) {
         used.add(previous.id);
         Object.assign(shift, { id: previous.id, importedAt: previous.importedAt ?? now, createdAt: previous.createdAt ?? now });
+        // Von Hand eingetragenen abweichenden Ort beim erneuten Import behalten (ADR 0018)
+        if (previous.location && type.kind !== 'absence') shift.location = previous.location;
       }
       const manualConflicts = inMonth.filter(s => s.date === day.date && s.source !== 'import' && (s.kind ?? 'shift') === (type.kind ?? 'shift'));
       // Auch bei manuellen Konflikten zusätzlich importieren (gelber Hinweis statt überspringen)

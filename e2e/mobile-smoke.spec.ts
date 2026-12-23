@@ -120,6 +120,76 @@ test.describe('Mobile-First Smoke-Tests (390 × 844)', () => {
     await assertNoHorizontalOverflow(page);
   });
 
+  test('Kalender: Schicht bearbeiten mit abweichender Pause, Ort und Vorlagenwechsel', async ({ page }) => {
+    // setSystemTime statt setFixedTime: Bei stehender Uhr verwirft Vue Klicks, deren Zeitstempel nicht nach dem Anhängen des Handlers liegt
+    await page.clock.setSystemTime(new Date('2026-12-15T10:00:00'));
+    await page.goto('calendar', { waitUntil: 'networkidle' });
+    await expect(page.locator('ion-title.month-title')).toContainText('Dezember 2026');
+
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('ShiftHappensDB');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction(['shiftTypes', 'shifts'], 'readwrite');
+          const common = { color: '#3880ff', isSplitShift: false, hasNightStandby: false };
+          tx.objectStore('shiftTypes').add({ ...common, id: 101, name: 'Frühdienst', startTime: '06:00', endTime: '14:00', defaultPauseMinutes: 30, order: 0 });
+          tx.objectStore('shiftTypes').add({ ...common, id: 102, name: 'Spätdienst', startTime: '14:00', endTime: '22:00', defaultPauseMinutes: 30, order: 1 });
+          tx.objectStore('shifts').add({
+            id: 501, date: '2026-12-16', kind: 'shift', shiftTypeId: 101, name: 'Frühdienst', startTime: '06:00', endTime: '14:00',
+            pauseMinutes: 30, isNightStandby: false, notes: '', isSplitShift: false, source: 'manual'
+          });
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+
+    const readShift = () => page.evaluate(() => new Promise<any>((resolve) => {
+      const req = indexedDB.open('ShiftHappensDB');
+      req.onsuccess = () => {
+        const get = req.result.transaction('shifts').objectStore('shifts').get(501);
+        get.onsuccess = () => { req.result.close(); resolve(get.result); };
+      };
+    }));
+
+    await page.locator('.calendar-day:not(.other-month) .day-number', { hasText: /^16$/ }).click();
+    await page.locator('.day-shift-item', { hasText: 'Frühdienst' }).tap();
+    const modal = page.locator('ion-modal.shift-edit-modal');
+    await expect(modal.getByText('Schicht bearbeiten')).toBeVisible();
+
+    // Abweichende Pause -> gelber Hinweis im Dialog
+    await modal.locator('ion-input.shift-pause-input input').fill('45');
+    await expect(modal.getByText('Von Vorlage abweichende Zeiten')).toBeVisible();
+    await modal.locator('ion-input.shift-location-input input').fill('Fortbildungszentrum, Ringstraße 5');
+    await page.screenshot({ path: 'temp/ui-shift-edit.png' });
+    await modal.getByRole('button', { name: 'Speichern' }).click();
+    await expect(modal).toBeHidden();
+
+    const info = page.locator('.selected-day-info');
+    await expect(info).toContainText('Von Vorlage abweichende Zeiten');
+    await expect(info).toContainText('Fortbildungszentrum, Ringstraße 5');
+    await page.screenshot({ path: 'temp/ui-day-list-custom.png' });
+    expect(await readShift()).toMatchObject({ pauseMinutes: 45, customTimes: true, location: 'Fortbildungszentrum, Ringstraße 5', lastChangeBy: 'manual' });
+
+    // Andere Vorlage wählen: Werte der Vorlage, abweichende Zeiten entfallen, Ort bleibt
+    await page.locator('.day-shift-item', { hasText: 'Frühdienst' }).tap();
+    await expect(modal.getByText('Schicht bearbeiten')).toBeVisible();
+    await modal.locator('ion-select').click();
+    await page.locator('ion-action-sheet button', { hasText: 'Spätdienst' }).click();
+    await expect(modal.getByText('Von Vorlage abweichende Zeiten')).toBeHidden();
+    await modal.getByRole('button', { name: 'Speichern' }).click();
+    await expect(modal).toBeHidden();
+    await expect(info).toContainText('Spätdienst');
+    await expect(info).not.toContainText('Von Vorlage abweichende Zeiten');
+    const saved = await readShift();
+    expect(saved).toMatchObject({ shiftTypeId: 102, name: 'Spätdienst', startTime: '14:00', endTime: '22:00', pauseMinutes: 30, location: 'Fortbildungszentrum, Ringstraße 5' });
+    expect(saved.customTimes).toBeUndefined();
+    await assertNoHorizontalOverflow(page);
+  });
+
   test('Einstellungen: Kalender teilen (ICS) im Hell- und Dunkelmodus ohne Überhang', async ({ page }) => {
     // Aktiven Abo-Zustand simulieren, damit das vollständige Teilen-Layout geprüft werden kann
     await page.addInitScript(() => {

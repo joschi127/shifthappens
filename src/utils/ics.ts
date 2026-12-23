@@ -14,7 +14,7 @@ export interface IcsOptions {
   includeAll?: boolean;
   /** Kalendername für X-WR-CALNAME (Standard: "Dienstplan"). */
   calendarName?: string;
-  /** Arbeitsort für LOCATION in jedem Schicht-Termin (Abwesenheiten erhalten keinen Ort). */
+  /** Arbeitsort für LOCATION in jedem Schicht-Termin; ein abweichender Ort an der Schicht hat Vorrang (Abwesenheiten erhalten keinen Ort). */
   location?: string;
 }
 
@@ -181,8 +181,7 @@ export function generateIcs(shifts: Shift[], options: IcsOptions = {}): string {
   const now = options.now ?? new Date();
   const monthsBack = options.monthsBack ?? ICS_DEFAULT_MONTHS_BACK;
   const calendarName = options.calendarName?.trim() || 'Dienstplan';
-  const location = options.location?.trim();
-  const locationLines = location ? [`LOCATION:${escapeIcsText(location)}`] : [];
+  const defaultLocation = options.location?.trim();
   const cutoffDate = options.includeAll ? null : computeCutoffIsoDate(now, monthsBack);
 
   const filtered = shifts
@@ -228,6 +227,8 @@ export function generateIcs(shifts: Shift[], options: IcsOptions = {}): string {
       continue;
     }
 
+    const location = shift.location?.trim() || defaultLocation;
+    const locationLines = location ? [`LOCATION:${escapeIcsText(location)}`] : [];
     const blocks = buildShiftBlocks(shift);
     for (const block of blocks) {
       let cursor = block.startAbs;

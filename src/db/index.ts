@@ -54,6 +54,8 @@ export interface Shift {
   updatedAt?: string;
   lastChangeBy?: ShiftSource;
   review?: ShiftReview;    // "zu prüfen" (gelbes ?!), entfernt per "Geprüft"
+  customTimes?: boolean;   // Zeiten/Pause bewusst abweichend von der Vorlage eingetragen (ADR 0018)
+  location?: string;       // abweichender Ort; leer = Arbeitsort aus den Einstellungen (ADR 0018)
 }
 
 // Normierte Bildkoordinaten (0..1), damit eine Vorlage unabhängig von der Fotoauflösung passt

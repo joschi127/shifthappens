@@ -21,3 +21,4 @@ Format und Regeln: siehe [Guidelines](../guidelines.md#anforderungen--architektu
 | [0015](0015-open-source-lizenzen-beim-build-erzeugen.md) | Open-Source-Lizenzen beim Build erzeugen und in der App anzeigen | Angenommen |
 | [0016](0016-ki-erkennung-ueber-firebase-ai-logic.md) | KI-gestützte Dienstplan-Erkennung über Firebase AI Logic statt lokaler OCR | Angenommen, ersetzt 0001 |
 | [0017](0017-kalender-teilen-ueber-firebase-storage.md) | Kalender teilen als ICS-Abo über Firebase Storage mit Google-Login | Angenommen, ersetzt 0011 |
+| [0018](0018-abweichungen-von-der-vorlage-an-der-schicht.md) | Abweichende Zeiten und abweichender Ort an der Schicht | Angenommen, ergänzt 0006 |

@@ -40,6 +40,7 @@ Erweiterung um intelligente Features und Exporte.
   - **Kalender-Abonnement (.ics) & manueller Export** *(umgesetzt, Firebase eingerichtet; Live-Test mit Kalender-Apps offen)*: Generierung einer iCalendar-Datei (`.ics`, ohne Notizen) in Firebase Storage (EU) mit Google-Login, stabilem read-only Abo-Link (für Android ICSx⁵, mailbox.org, Apple Calendar, Outlook, Google Calendar), automatischer Hintergrund-Aktualisierung sowie einmaligem Offline-`.ics`-Export. Siehe [PRD](prd/kalender-teilen.md), [ADR 0017](adr/0017-kalender-teilen-ueber-firebase-storage.md).
 - **Dienstplan-Import per Foto** *(in Arbeit)*: Papier-Dienstplan fotografieren bzw. hochladen, eigenen Zeilenstreifen (ohne Namen) zuschneiden und per KI (Firebase AI Logic, EU-Region) auswerten lassen; die App trägt die Schichten nach Bestätigung ein. Anforderungen: [PRD](prd/dienstplan-import.md), Entscheidung: [ADR 0016](adr/0016-ki-erkennung-ueber-firebase-ai-logic.md).
 - **Open-Source-Lizenzen anzeigen** *(umgesetzt, [ADR 0015](adr/0015-open-source-lizenzen-beim-build-erzeugen.md))*: Beim Build automatisch erzeugte Liste der verwendeten Bibliotheken mit Lizenztexten (u. a. Vue, Ionic, Dexie, Firebase) und ein Eintrag „Open-Source-Lizenzen“ in den Einstellungen. Hintergrund: Die Lizenzen (MIT, BSD, Apache-2.0) verlangen, dass Copyright-Hinweise und Lizenztexte bei der Weitergabe mitgeliefert werden.
+- **Schicht bearbeiten** *(umgesetzt)*: Eingetragene Schicht antippen, um eine andere Vorlage zu wählen, von der Vorlage abweichende Zeiten (gelb markiert) oder einen abweichenden Ort einzutragen. Siehe [PRD](prd/schicht-bearbeiten.md), [ADR 0018](adr/0018-abweichungen-von-der-vorlage-an-der-schicht.md).
 - **Export-Funktionen:** Export des Plans als PDF oder Text für Messenger-Dienste.
 
 ---
@@ -49,7 +50,6 @@ Hier werden Ideen gesammelt, deren Umsetzung noch nicht feststeht, die aber Pote
 
 - **Schicht-Vorlagen automatisch aus Foto anlegen:** Knopf „Automatisch aus Foto anlegen“ mit Kamera-Symbol bei den Schicht-Vorlagen. Erkennt Kürzel (und, falls vorhanden, Legende oder Uhrzeiten) aus einem Dienstplan und schlägt daraus Vorlagen samt Schichtkürzeln vor. Startet man im Kalender den Foto-Import, ohne dass Vorlagen existieren, wird direkt dorthin verwiesen. Baut auf dem [Dienstplan-Import](prd/dienstplan-import.md) auf.
 - **Dienstplan-Import aus PDF:** PDF-Dienstpläne (mit Seitenauswahl) zusätzlich zu Fotos und Bildern importieren. Bis dahin genügt ein Screenshot der PDF-Seite. Siehe [PRD Dienstplan-Import](prd/dienstplan-import.md).
-- **Abweichender Ort pro Schicht:** Beim Anlegen oder Bearbeiten einer Schicht im Kalender optional einen anderen Ort eintragen (z. B. Fortbildung, Einsatz an einem anderen Standort). Im geteilten Kalender und im `.ics`-Export steht dann dieser Ort statt des allgemeinen Arbeitsorts aus den Einstellungen (Abschnitt „Arbeitsplatz“).
 - **Rufbereitschaft:** Möglichkeit spezielle Rufbereitschafts-Schichten anzulegen.
 - **Smart-Checkout:** Automatisches Erkennen des Schichtendes über den Gerätestandort beim Verlassen des Arbeitsortes (Heimweg-Erkennung).
 - **Statistiken:** Auswertung von Arbeitszeiten und Schichtverteilungen.

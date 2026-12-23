@@ -68,7 +68,7 @@
         <h3>{{ formatDateDisplay(selectedDate) }}</h3>
         <ion-list v-if="selectedDayShifts.length > 0">
           <ion-item-sliding v-for="{ shift, fromPreviousDay } in selectedDayShifts" :key="`${shift.id}-${fromPreviousDay}`">
-            <ion-item>
+            <ion-item button :detail="false" class="day-shift-item" @click="openEdit(shift)">
               <ion-label>
                 <h2>
                   {{ shift.name }}
@@ -77,6 +77,14 @@
                 <p v-if="fromPreviousDay" class="continued-note">{{ nextDayPartLabel(shiftTimesOf(shift)) }}, Schicht vom {{ formatShortDate(shift.date) }}</p>
                 <p v-if="isAbsence(shift)">Ganztägig (Abwesenheit) · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
                 <p v-else>{{ shift.startTime }} - {{ shift.endTime }} <span v-if="shift.isSplitShift">/ {{ shift.splitStartTime }} - {{ shift.splitEndTime }}</span> · <span class="shift-origin">{{ shiftOriginLabel(shift) }}</span></p>
+                <p v-if="shift.customTimes && !isAbsence(shift)" class="custom-times-note">
+                  <ion-icon :icon="timeOutline" aria-hidden="true"></ion-icon>
+                  Von Vorlage abweichende Zeiten
+                </p>
+                <p v-if="shift.location && !isAbsence(shift)" class="shift-location">
+                  <ion-icon :icon="locationOutline" aria-hidden="true"></ion-icon>
+                  {{ shift.location }}
+                </p>
                 <p v-if="shift.review" class="review-reason">{{ shift.review.reason }}</p>
               </ion-label>
               <ion-button v-if="shift.review" slot="end" size="small" color="warning" @click.stop="markReviewed(shift)">
@@ -98,6 +106,15 @@
           Schicht hinzufügen
         </ion-button>
       </div>
+
+      <!-- Schicht bearbeiten (Vorlage, abweichende Zeiten, Ort) -->
+      <shift-edit-modal
+        :shift="editingShift"
+        :shift-types="shiftTypes"
+        :work-location="workLocation"
+        @close="editingShift = null"
+        @delete="deleteFromEdit"
+      />
 
       <!-- Modal zum Schicht hinzufügen -->
       <ion-modal :is-open="isModalOpen" @didDismiss="isModalOpen = false">
@@ -142,8 +159,9 @@ import {
 } from '@ionic/vue';
 import { 
   chevronBackOutline, chevronForwardOutline, 
-  addOutline, trashOutline, locateOutline, cameraOutline
+  addOutline, trashOutline, locateOutline, cameraOutline, timeOutline, locationOutline
 } from 'ionicons/icons';
+import ShiftEditModal from '../components/ShiftEditModal.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { db, Shift, ShiftType } from '../db';
 import { markLocalModified } from '../services/googleDriveService';
@@ -194,6 +212,15 @@ const shiftTypes = ref<ShiftType[]>([]);
 
 let shiftsObservable: any;
 let shiftTypesObservable: any;
+let workplaceObservable: any;
+
+// Arbeitsort aus den Einstellungen (Platzhalter im Bearbeiten-Dialog)
+const workLocation = ref('');
+const editingShift = ref<Shift | null>(null);
+const openEdit = (shift: Shift) => { editingShift.value = { ...shift }; };
+const deleteFromEdit = async (id: number) => {
+  if (await deleteShift(id)) editingShift.value = null;
+};
 
 const calendarGrid = ref<HTMLElement | null>(null);
 
@@ -203,6 +230,9 @@ onMounted(() => {
   });
   shiftTypesObservable = liveQuery(() => db.shiftTypes.orderBy('order').toArray()).subscribe({
     next: (data) => shiftTypes.value = data
+  });
+  workplaceObservable = liveQuery(() => db.importSettings.get('workplace')).subscribe({
+    next: (entry) => { workLocation.value = entry?.key === 'workplace' ? entry.value.location ?? '' : ''; }
   });
 
   // Zellbreite berechnen und als CSS Variable setzen
@@ -272,6 +302,7 @@ watch(calendarDays, () => {
 onUnmounted(() => {
   if (shiftsObservable) shiftsObservable.unsubscribe();
   if (shiftTypesObservable) shiftTypesObservable.unsubscribe();
+  if (workplaceObservable) workplaceObservable.unsubscribe();
   window.removeEventListener('resize', updateCellWidth);
 });
 
@@ -418,7 +449,8 @@ const addShiftFromType = async (type: ShiftType) => {
   isModalOpen.value = false;
 };
 
-const deleteShift = async (id: number) => {
+// Liefert true, wenn wirklich gelöscht wurde
+const deleteShift = async (id: number): Promise<boolean> => {
   const alert = await alertController.create({
     header: 'Schicht löschen',
     message: 'Möchten Sie diese Schicht wirklich aus dem Kalender entfernen?',
@@ -438,6 +470,8 @@ const deleteShift = async (id: number) => {
     ]
   });
   await alert.present();
+  const { role } = await alert.onDidDismiss();
+  return role === 'destructive';
 };
 
 </script>
@@ -590,6 +624,29 @@ const deleteShift = async (id: number) => {
   font-size: 0.75rem;
   font-weight: bold;
   vertical-align: middle;
+}
+
+.custom-times-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px !important;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(var(--ion-color-warning-rgb), 0.18);
+  /* normale Textfarbe, damit der Hinweis auch im Dark Mode lesbar bleibt */
+  color: var(--ion-text-color) !important;
+  font-size: 0.85em !important;
+}
+
+.custom-times-note ion-icon {
+  color: var(--ion-color-warning-shade);
+}
+
+.shift-location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .continued-note {

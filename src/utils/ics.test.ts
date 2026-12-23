@@ -55,6 +55,16 @@ describe('ics generator', () => {
     expect(events.find(e => e.includes('VALUE=DATE'))).not.toContain('LOCATION');
   });
 
+  it('nimmt einen abweichenden Ort der Schicht statt des Arbeitsorts', () => {
+    const ics = generateIcs(
+      [makeShift({ id: 1, location: 'Fortbildungszentrum' }), makeShift({ id: 2, date: '2026-12-21', location: '  ' })],
+      { now: fixedNow, location: 'Klinikum Süd' }
+    );
+    const events = extractEvents(ics);
+    expect(events[0]).toContain('LOCATION:Fortbildungszentrum\r\n');
+    expect(events[1]).toContain('LOCATION:Klinikum Süd\r\n');
+  });
+
   it('lässt LOCATION weg, wenn kein Arbeitsort eingestellt ist', () => {
     for (const options of [{ now: fixedNow, location: '   ' }, { now: fixedNow }]) {
       for (const e of extractEvents(generateIcs([makeShift({})], options))) expect(e).not.toContain('LOCATION');

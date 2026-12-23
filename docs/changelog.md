@@ -3,6 +3,11 @@
 Alle relevanten Änderungen an diesem Projekt werden in dieser Datei dokumentiert.
 
 ## [Unreleased]
+- **Schicht bearbeiten ([PRD](prd/schicht-bearbeiten.md), [ADR 0018](adr/0018-abweichungen-von-der-vorlage-an-der-schicht.md), `ShiftEditModal.vue`, `CalendarView.vue`):**
+  - Schicht in der Tagesliste antippen öffnet „Schicht bearbeiten“: andere Vorlage wählen, Zeiten und Pause (inkl. Bereitschaft und 2. Teil) abweichend von der Vorlage eintragen, abweichender Ort, Schicht löschen.
+  - Abweichende Zeiten werden gelb mit Uhr-Symbol markiert („Von Vorlage abweichende Zeiten“), im Dialog mit „Zeiten der Vorlage übernehmen“; ein abweichender Ort erscheint mit Ort-Symbol in der Tagesliste.
+  - Neue Felder `customTimes` und `location` an der Schicht; der Ort hat im Kalender-Abo und `.ics`-Export Vorrang vor dem Arbeitsort, bleibt beim erneuten Import erhalten; übernommene Plan-Zeiten aus dem Import gelten als abweichend.
+  - Unit-Tests für `timesDifferFromType`, `applyShiftType`, Ort im Export und Import sowie Playwright-Test für den Dialog.
 - **Arbeitsort (`SettingsView.vue`, `workplaceService.ts`, `ics.ts`):** Neuer Abschnitt „Arbeitsplatz“ in den Einstellungen mit dem Feld „Arbeitsort“ (gespeichert in `importSettings` unter `workplace`, damit in Backup und Drive-Sync enthalten). Der Arbeitsort steht als `LOCATION` in jedem Schicht-Termin des Kalender-Abos und des `.ics`-Exports (nicht bei Abwesenheiten); Hinweis in „Kalender teilen“, dass der Abo-Link auch den Arbeitsort zeigt.
 - **Kalender-Export, Titel nach Mitternacht (`ics.ts`):** Statt „(Fortsetzung)“ jetzt dieselben Begriffe wie in Kalenderansicht und Vorlagen-Verwaltung: „(Ende der Schicht)“ bzw. „(2. Schichthälfte)“, wenn die 2. Hälfte einer geteilten Schicht am Folgetag liegt. UIDs bleiben gleich.
 - **Warte-Balken beim Import mit „Bewegung reduzieren“ (`ScheduleImportView.vue`):** Der Balken wandert jetzt auch bei reduzierter Bewegung (auf dem iPhone auch im Stromsparmodus) hin und her, nur langsamer (2,5 s statt 1,25 s), statt in der Mitte stillzustehen und kaum sichtbar zu pulsieren.

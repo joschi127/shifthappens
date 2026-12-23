@@ -99,6 +99,18 @@ describe('planImport', () => {
     expect(plan.removals.map(s => s.id)).toEqual([11]);
   });
 
+  it('behält beim erneuten Import einen abweichenden Ort und markiert übernommene Plan-Zeiten als abweichend', () => {
+    const existing = [
+      { id: 10, date: '2026-11-01', kind: 'shift', source: 'import', name: 'Früh', location: 'Außenstelle', startTime: '07:00', endTime: '15:30', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false }
+    ] as const;
+    const withTimes = resolveShifts([day(sure('F01')), day(sure('S04'))], opts);
+    withTimes[1].items[0].overrideTimes = { startTime: '12:00', endTime: '20:00' };
+    const plan = planImport(withTimes, templates, existing as any, 'imp-4');
+    expect(plan.planned[0].shift).toMatchObject({ id: 10, location: 'Außenstelle' });
+    expect(plan.planned[0].shift.customTimes).toBeUndefined();
+    expect(plan.planned[1].shift).toMatchObject({ startTime: '12:00', endTime: '20:00', customTimes: true });
+  });
+
   it('ersetzt mit overwriteMonth alle bestehenden Einträge des Monats (inkl. manueller), lässt andere Monate unberührt', () => {
     const existing = [
       { id: 10, date: '2026-11-01', kind: 'shift', source: 'import', name: 'Spät', startTime: '', endTime: '', pauseMinutes: 0, isNightStandby: false, notes: '', isSplitShift: false },
